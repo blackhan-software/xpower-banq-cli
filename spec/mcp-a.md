@@ -118,7 +118,7 @@ banq-mcp                      # stdio; network must be explicit
 banq-mcp --mainnet            # explicit network
 banq-mcp --testnet
 banq-mcp --rpc https://…      # replace the provider ring (repeatable)
-banq-mcp --run v11c           # contract run (default: config)
+banq-mcp --run v12a           # contract run (default: config)
 banq-mcp --list-tools         # print the catalogue to stderr, then exit (debug)
 ```
 
@@ -234,7 +234,7 @@ is specified in [`spec/mcp-skill.md`](./mcp-skill.md).
 | `get_oracle` | `oracle` or `pool`, `source?`, `target?` | oracle quote/bid/ask/mid/spread, feed quote + `getCumulative` timestamp/delta, fresh/stale, retwap sample, `LIMIT_ID`/`refreshDifficulty`, `partial` | `Oracle.getQuote/minQuote/maxQuote`, `getFeed`, feed `getQuotes`/`getCumulative`, `limitedOf` |
 | `get_pow_difficulty` | `pool`, `mode`, `token?`, `amount` (supply/borrow), `partial_exp?` (liquidate) | difficulty, current cached `blockHash` | `supply/borrow/liquidateDifficultyOf`, `pool.blockHash()` |
 | `list_roles` | `pool?` | roles, members, targets, delays, indexing/coverage status | `tool/acma-show.ts`; background `RoleIndex` |
-| `get_vault` | `pool?`, `token?` | vault totals/util/shares, fees, POL (`pol`/`polFetchable`/`polFetched`, v11a aliases) and wrapper totals | `vaultOf`, vault ERC-4626/getters, `wrapperOf` |
+| `get_vault` | `pool?`, `token?` | vault totals/util/shares, fees, POL (`pol`/`polFetchable`/`polFetched`) and wrapper totals | `vaultOf`, vault ERC-4626/getters, `wrapperOf` |
 | `get_pool_config` | `pool` | addresses (positions/vault/wrapper), weights/LTV, lock bonus/malus, supply/borrow rate models | `supplyOf`/`borrowOf`/`vaultOf`/`wrapperOf`, `weightOf`, `parameterOf`/`paramOf`, `model()` |
 
 Example schema (`get_position`):
@@ -288,8 +288,12 @@ Rules:
   explicit `--rpc` replaces the entire ring (repeatable or comma-separated).
 - **Parallelism**: `get_position` fans out over `pool.tokens()` exactly as
   `health-of-user.ts` does, with `Promise.all`.
-- **Caching**: registry only. Do **not** cache market data; a stale rate is
-  worse than a slow one. Cache `blockHash()` for at most one block.
+- **Caching**: registry and confirmed event-log chunks only. Do **not** cache
+  market data; a stale rate is worse than a slow one. Cache `blockHash()` for
+  at most one block. Event chunks are bounded, process-local, finalized-only
+  (12-block confirmation margin), cleared on reorg, and never persisted; default
+  `get_events` queries still scan the moving head/confirmation tail and are not
+  idempotent across head advances.
 - **Historical/aggregate data** belongs to `banq-srv`, not here. `banq-srv`
   exposes `daily_average.json`, `daily_ohlc.json`, and position endpoints; it has
   no live pool state. Do not add a dependency on it in Phase A.
@@ -418,7 +422,7 @@ Open questions:
 ## Implementation notes (as built)
 
 Decisions taken during the first implementation, with the contract probes that
-justified them (P000, v11c, mainnet):
+justified them (P000, v12a, mainnet):
 
 - **SDK.** `@modelcontextprotocol/sdk@1.32.1` pinned in `package.json` plus a
   matching `zod@3.25.76`. `deno compile` produces a working stdio binary with
@@ -435,9 +439,8 @@ justified them (P000, v11c, mainnet):
   (the user's remaining mint room under the beta-shaped position cap). `get_position`
   keeps `balanceOf` as principal and adds `totalOf`, `lockStateAt` and wrapped
   shares/assets. New `get_vault` / `get_pool_config` expose vault fees/POL/wrapper
-  state and pool configuration; version renames (`parameterOf`/`paramOf`,
-  `refreshed`/`fresh`, `pols*`/`pol*`) are normalized, and dynamic governance
-  values are never cached.
+  state and pool configuration, and dynamic governance values are never
+  cached.
 - **`get_pow_difficulty`** gained `token` and `amount`: the getter is
   amount-sensitive (mainnet P000: `amount=0 → 18`, `1e18 → 0`). Omitting
   `token` returns every token in the pool. `amount` is required and must be
@@ -445,8 +448,9 @@ justified them (P000, v11c, mainnet):
   increases as the amount shrinks, amounts >= 1 require 0, and `0`/omission
   are rejected as `invalid_argument`. `liquidate` ignores `amount` and uses
   `partial_exp`.
-- **`get_oracle`** cannot return a packed mid/spread from `getQuote` — on v11c
-  it returns a quote amount. The tool returns a 1-unit quote plus
+- **`get_oracle`** cannot return a packed mid/spread from `getQuote` — it
+  returns a quote amount; from v12a feed `getQuotes` values are scaled by `1e18`
+  and normalized before display. The tool returns a 1-unit quote plus
   `minQuote`/`maxQuote` (bid/ask), a derived mid and `spread_bps`, the oracle
   `fresh`/`stale` flags, and feed metadata. `fresh`/`stale` are independent
   oracle contract predicates (top-level fresh = all directions fresh,
