@@ -285,8 +285,12 @@ Rules:
   explicit `--rpc` replaces the entire ring (repeatable or comma-separated).
 - **Parallelism**: `get_position` fans out over `pool.tokens()` exactly as
   `health-of-user.ts` does, with `Promise.all`.
-- **Caching**: registry only. Do **not** cache market data; a stale rate is
-  worse than a slow one. Cache `blockHash()` for at most one block.
+- **Caching**: registry and confirmed event-log chunks only. Do **not** cache
+  market data; a stale rate is worse than a slow one. Cache `blockHash()` for
+  at most one block. Event chunks are bounded, process-local, finalized-only
+  (12-block confirmation margin), cleared on reorg, and never persisted; default
+  `get_events` queries still scan the moving head/confirmation tail and are not
+  idempotent across head advances.
 - **Historical/aggregate data** belongs to `banq-srv`, not here. `banq-srv`
   exposes `daily_average.json`, `daily_ohlc.json`, and position endpoints; it has
   no live pool state. Do not add a dependency on it in Phase A.
