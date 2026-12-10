@@ -9,10 +9,12 @@
   },
   "dependencies": {
     "@blackhan-software/wasm-miner": "^1.0.15",
-    "@ledgerhq/hw-app-eth": "^7.13.1",
+    "@ledgerhq/hw-app-eth": "^7.14.2",
     "@ledgerhq/hw-transport-node-hid": "^6.33.5",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "decimal.js": "^10.6.0",
-    "ethers": "^6.17.0"
+    "ethers": "^6.17.0",
+    "zod": "4.6.7"
   },
   "overrides": {
     "@ledgerhq/hw-transport": "6.35.6",
@@ -30,14 +32,14 @@
     "usb@2.9.0": true
   },
   "scripts": {
-    "banq": "deno run -A cfg/generate.ts --network=mainnet && deno run -A --env=.env/banq.mainnet.env ./cli/banq/banq-main.ts",
-    "calc": "deno run -A ./cli/calc/calc-main.ts",
+    "banq": "deno run -A ./banq-cli/cli-main.ts",
     "postuninstall": "./npm/postuninstall.sh",
     "prepare": "deno install --node-modules-dir=auto && ./npm/postinstall.sh",
     "test:all": "deno run -A cfg/generate.ts --network=testnet && deno test -A --env=.env/banq.testnet.env",
-    "test:cli": "deno run -A cfg/generate.ts --network=testnet && deno test -A --env=.env/banq.testnet.env cli/",
-    "test:cmd": "deno run -A cfg/generate.ts --network=testnet && deno test -A --env=.env/banq.testnet.env cmd/",
-    "test": "npm run test:cli && npm run test:cmd",
+    "test:cli": "deno run -A cfg/generate.ts --network=testnet && deno test -A --env=.env/banq.testnet.env banq-cli/",
+    "test:cmd": "deno run -A cfg/generate.ts --network=testnet && deno test -A --env=.env/banq.testnet.env banq-cli-cmd/",
+    "test:mcp": "deno run -A cfg/generate.ts --network=testnet && deno test -A --env=.env/banq.testnet.env banq-mcp/ banq-mcp-cmd/ test/mcp cfg/",
+    "test": "npm run test:cli && npm run test:cmd && npm run test:mcp",
     "lint": "deno lint"
   },
   "version": "1.0.0"
