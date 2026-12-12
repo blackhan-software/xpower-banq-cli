@@ -33,5 +33,7 @@ jobs:
         run: deno lint
       - name: Generate config
         run: deno run -A cfg/generate.ts --network=testnet --no-local
+      - name: Build MCP binary
+        run: deno task build-banq-mcp-linux-x86_64
       - name: Run tests
         run: deno test -A --env=.env/banq.testnet.env

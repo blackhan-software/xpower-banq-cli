@@ -50,26 +50,26 @@ jobs:
         run: deno check
       - name: Run linter
         run: deno lint
+      - name: Build MCP artifact(s)
+        run: deno run build-banq-mcp-${{ matrix.platform }}-${{ matrix.arch }}
       - name: Run tests
         run: deno test -A --env=.env/banq.mainnet.env
 
-      - name: Build mainnet artifact(s)
-        run: deno run build-banq-${{ matrix.platform }}-${{ matrix.arch }}-mainnet
-      - name: Build testnet artifact(s)
-        run: deno run build-banq-${{ matrix.platform }}-${{ matrix.arch }}-testnet
+      - name: Build banq artifact(s)
+        run: deno run build-banq-cli-${{ matrix.platform }}-${{ matrix.arch }}
 
       - name: List artifact(s)
         run: ls -R ./dist
       - name: Upload artifact(s)
         uses: actions/upload-artifact@v7
         with:
-          name: banq-${{ matrix.platform }}-${{ matrix.arch }}-mainnet
-          path: ./dist/banq-mainnet.*
+          name: banq-${{ matrix.platform }}-${{ matrix.arch }}
+          path: ./dist/banq.*
       - name: Upload artifact(s)
         uses: actions/upload-artifact@v7
         with:
-          name: banq-${{ matrix.platform }}-${{ matrix.arch }}-testnet
-          path: ./dist/banq-testnet.*
+          name: banq-mcp-${{ matrix.platform }}-${{ matrix.arch }}
+          path: ./dist/banq-mcp.*
 
   release:
     runs-on: ubuntu-latest
@@ -95,4 +95,4 @@ jobs:
         run: |
           gh release create ${{ github.ref_name }} \
             -t "XPower Banq CLI ${{ github.ref_name }}" \
-            -F RELEASE.md ./dist/banq-*/banq-*.*
+            -F RELEASE.md ./dist/banq-*/banq*.*
