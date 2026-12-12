@@ -2,7 +2,7 @@ import { ethers } from "ethers";
 
 /**
  * Converts a bigint address to a checksummed hex string;
- * imported as `x` throughout cmd/banq/ for brevity.
+ * imported as `x` throughout banq-cli-cmd/ for brevity.
  *
  * @returns a string representation of the address
  */
@@ -18,7 +18,7 @@ export function addressOf(
 }
 /**
  * Converts a bigint address to an abbreviated `0xABCD…1234` string;
- * imported as `y` throughout cmd/banq/ for brevity.
+ * imported as `y` throughout banq-cli-cmd/ for brevity.
  *
  * @returns an abbreviated string representation of the address
  */

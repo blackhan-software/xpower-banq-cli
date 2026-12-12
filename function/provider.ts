@@ -1,0 +1,57 @@
+import type { ethers } from "ethers";
+
+import {
+  createProviderFromUrl,
+  ProviderPool,
+} from "../wallet/provider-pool.ts";
+
+export type ProviderRing = {
+  /** Provider-only access. Constructs no signer. */
+  provider: ethers.AbstractProvider;
+  destroy: () => void;
+};
+
+/**
+ * Build a provider for one or more RPC endpoints.
+ *
+ * A single URL returns the ethers provider directly; multiple URLs are wrapped
+ * in `ProviderPool` (sticky affinity, cooldown, circular rotation) by patching
+ * the active provider's `send`/`on`/`destroy` to delegate to the pool. No
+ * signer and no wallet are ever constructed here.
+ *
+ * @param urls — RPC endpoints (http/https/ws/wss)
+ * @throws when `urls` contains no usable endpoint
+ */
+export function provider_ring(urls: string[]): ProviderRing {
+  const unique = [...new Set(urls.map((u) => u.trim()).filter(Boolean))];
+  const [first] = unique;
+  if (first === undefined) {
+    throw new Error("missing provider URL");
+  }
+  if (unique.length === 1) {
+    const provider = createProviderFromUrl(first);
+    return { provider, destroy: () => provider.destroy() };
+  }
+  const pool = new ProviderPool(unique);
+  const primary = pool.active() as unknown as Record<string, unknown>;
+  primary.send = (method: string, params: unknown[]) =>
+    pool.send(method, params);
+  primary.destroy = () => pool.destroy();
+  primary.on = (event: string, cb: (...args: unknown[]) => void) => {
+    pool.on(event, cb);
+    return primary;
+  };
+  return {
+    provider: primary as unknown as ethers.AbstractProvider,
+    destroy: () => pool.destroy(),
+  };
+}
+
+/**
+ * @returns an ethers provider backed by the given RPC endpoints
+ */
+export function provider(urls: string[]): ethers.AbstractProvider {
+  return provider_ring(urls).provider;
+}
+
+export default provider;
