@@ -2,7 +2,7 @@ import { AbiCoder, ethers, solidityPackedKeccak256 } from "ethers";
 import { discover, resolve_token } from "../env/registry.ts";
 import { addressOf } from "../function/address.ts";
 import type { RunVersion } from "../arg/types.ts";
-import type { BanqArgs } from "../cli/banq/banq.ts";
+import type { BanqArgs } from "../banq-cli/cli-args.ts";
 
 /** Anvil default mnemonic account #0 */
 const ACCOUNT_KEY =

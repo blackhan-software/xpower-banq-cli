@@ -1,0 +1,136 @@
+import { assert, assertEquals } from "@std/assert";
+
+/** Modules that must never be reachable from the MCP entry point. */
+const FORBIDDEN = [
+  "wallet/index.ts",
+  "wallet/pk-wallet.ts",
+  "wallet/hw-ledger-wallet.ts",
+  "wallet/hw-ledger-signer.ts",
+  "wallet/hw-ledger-types.ts",
+  "function/json.ts",
+  "etc/cli-spinner.ts",
+  "banq-cli/cli-router.ts",
+  "banq-cli/cli-args.ts",
+  "banq-cli/cli-main.ts",
+  "banq-cli/cli-help.ts",
+  "banq-cli-cmd/tool/rates-plot.ts",
+  "banq-cli-cmd/tool/asciichart.ts",
+];
+
+async function graph(entry: string): Promise<string[]> {
+  const root = new URL("../../", import.meta.url);
+  const output = await new Deno.Command(Deno.execPath(), {
+    args: ["info", "--json", entry],
+    cwd: root,
+    stdout: "piped",
+    stderr: "piped",
+  }).output();
+  assertEquals(
+    output.code,
+    0,
+    new TextDecoder().decode(output.stderr),
+  );
+  const info = JSON.parse(new TextDecoder().decode(output.stdout)) as {
+    modules: { specifier: string }[];
+  };
+  return info.modules.map((module) => module.specifier);
+}
+
+Deno.test("mcp boundary: import graph contains no signer or CLI surface", async () => {
+  const specifiers = await graph("banq-mcp/mcp-main.ts");
+
+  for (const forbidden of FORBIDDEN) {
+    assert(
+      !specifiers.some((specifier) => specifier.endsWith(`/${forbidden}`)),
+      `forbidden module in MCP graph: ${forbidden}`,
+    );
+  }
+  assert(
+    !specifiers.some((specifier) => specifier.includes("/banq-cli/")),
+    "CLI surface module in MCP graph",
+  );
+  assert(
+    !specifiers.some((specifier) => specifier.includes("/banq-cli-cmd/")),
+    "CLI command module in MCP graph",
+  );
+
+  const wallets = specifiers
+    .filter((specifier) => specifier.includes("/wallet/"))
+    .map((specifier) => specifier.split("/").at(-1));
+  assertEquals(wallets, ["provider-pool.ts"]);
+
+  assert(
+    specifiers.some((specifier) => specifier.endsWith("/function/provider.ts")),
+    "provider factory is missing from the MCP graph",
+  );
+});
+
+async function ts_files(dir: string): Promise<string[]> {
+  const out: string[] = [];
+  for await (const entry of Deno.readDir(dir)) {
+    const path = `${dir}/${entry.name}`;
+    if (entry.isDirectory) {
+      out.push(...await ts_files(path));
+    } else if (entry.isFile && entry.name.endsWith(".ts")) {
+      out.push(path);
+    }
+  }
+  return out;
+}
+
+function import_specifiers(source: string): string[] {
+  const out: string[] = [];
+  const re = /(?:from\s+|import\s*\()\s*["']([^"']+)["']/g;
+  for (const match of source.matchAll(re)) out.push(match[1]);
+  return out;
+}
+
+Deno.test("shared boundary: contract/ is signer-free and CLI/MCP-independent", async () => {
+  for (const path of await ts_files("contract")) {
+    const source = await Deno.readTextFile(path);
+    for (const specifier of import_specifiers(source)) {
+      for (
+        const forbidden of [
+          "banq-cli-cmd/",
+          "banq-cli/",
+          "banq-mcp-cmd/",
+          "banq-mcp/",
+          "wallet/",
+          "function/json.ts",
+        ]
+      ) {
+        assert(
+          !specifier.includes(forbidden),
+          `${path} imports forbidden surface: ${specifier}`,
+        );
+      }
+    }
+  }
+});
+
+Deno.test("shared boundary: function/ does not depend on contract/", async () => {
+  for (const path of await ts_files("function")) {
+    const source = await Deno.readTextFile(path);
+    for (const specifier of import_specifiers(source)) {
+      assert(
+        !specifier.includes("../contract/") &&
+          !specifier.includes("/contract/"),
+        `${path} imports contract layer: ${specifier}`,
+      );
+    }
+  }
+});
+
+Deno.test("mcp boundary: CLI graph contains no MCP surface or SDK", async () => {
+  const specifiers = await graph("banq-cli/cli-main.ts");
+  assert(
+    !specifiers.some((specifier) => specifier.includes("/banq-mcp")),
+    "MCP surface module in CLI graph",
+  );
+  assert(
+    !specifiers.some((specifier) =>
+      specifier.includes("@modelcontextprotocol")
+    ),
+    "MCP SDK in CLI graph",
+  );
+});

@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
-import { type BanqArgs, cli_next } from "../../cli/banq/banq.ts";
+import type { BanqArgs } from "../../banq-cli/cli-args.ts";
+import { cli_next } from "../../banq-cli/cli-router.ts";
 import { ANVIL_AVAILABLE, startAnvil } from "../anvil.ts";
 
 const OPTS = {
