@@ -1,4 +1,4 @@
-import type { BanqArgs } from "../cli/banq/banq.ts";
+import type { BanqArgs } from "../banq-cli/cli-args.ts";
 import { type Argument, ArgumentError } from "./types.ts";
 
 /**

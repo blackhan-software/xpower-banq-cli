@@ -1,4 +1,4 @@
-import type { BanqArgs } from "../cli/banq/banq.ts";
+import type { BanqArgs } from "../banq-cli/cli-args.ts";
 import { ArgumentError, type Page } from "./types.ts";
 
 export function opt_page(

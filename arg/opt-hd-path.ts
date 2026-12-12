@@ -1,4 +1,4 @@
-import type { BanqArgs } from "../cli/banq/banq.ts";
+import type { BanqArgs } from "../banq-cli/cli-args.ts";
 import { ArgumentError } from "./types.ts";
 const HD_REGEX = /^m(\/\d+'?)+$/;
 

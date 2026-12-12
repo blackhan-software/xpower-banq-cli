@@ -1,6 +1,6 @@
 import { ethers } from "ethers";
-import type { BanqArgs } from "../cli/banq/banq.ts";
-import { ArgumentError } from "../cmd/types.ts";
+import type { BanqArgs } from "../banq-cli/cli-args.ts";
+import { ArgumentError } from "../banq-cli-cmd/types.ts";
 import { bigint2hex } from "./parser.ts";
 
 export function opt_to(

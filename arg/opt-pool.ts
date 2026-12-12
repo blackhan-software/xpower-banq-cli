@@ -1,4 +1,4 @@
-import type { BanqArgs } from "../cli/banq/banq.ts";
+import type { BanqArgs } from "../banq-cli/cli-args.ts";
 import { address_by, prefix_by } from "../env/find-by.ts";
 import { opt_contract_run } from "./opt-contract-run.ts";
 import { ArgumentError } from "./types.ts";

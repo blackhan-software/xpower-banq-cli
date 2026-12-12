@@ -20,7 +20,24 @@ export const Mode = {
     return mode === "supply" ? "Supply" : "Borrow";
   },
 };
-export type RunVersion =
-  | "v11a"
-  | "v11b"
-  | "v11c";
+export { RUN_VERSIONS, type RunVersion } from "../contract/version.ts";
+import { RUN_VERSIONS, type RunVersion } from "../contract/version.ts";
+
+/**
+ * Resolve a contract run name from an explicit value or fallback.
+ *
+ * @throws {ArgumentError} when the run is not one of {@link RUN_VERSIONS}
+ */
+export function resolve_run_version(
+  value: string | undefined,
+  fallback: RunVersion = "v11c",
+): RunVersion {
+  const arg = value ?? fallback;
+  if (typeof arg === "string") {
+    const contract_run = arg.toLowerCase();
+    if ((RUN_VERSIONS as readonly string[]).includes(contract_run)) {
+      return contract_run as RunVersion;
+    }
+  }
+  throw new ArgumentError(`invalid contract-run: ${arg}`);
+}

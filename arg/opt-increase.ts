@@ -1,4 +1,4 @@
-import type { BanqArgs } from "../cli/banq/banq.ts";
+import type { BanqArgs } from "../banq-cli/cli-args.ts";
 
 export function opt_increase(
   args?: Partial<Pick<BanqArgs, "inc" | "increase">>,

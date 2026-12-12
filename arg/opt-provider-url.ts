@@ -1,10 +1,38 @@
-import type { BanqArgs } from "../cli/banq/banq.ts";
 import { ArgumentError } from "./types.ts";
 
 export function opt_provider_urls(
-  args?: Partial<Pick<BanqArgs, "provider_url">>,
+  args?: Partial<{ provider_url: string }>,
 ): string[] {
-  const raw = args?.provider_url ?? Deno.env.get("PROVIDER_URL");
+  return resolveProviderUrls(
+    args?.provider_url,
+    [],
+    Deno.env.get("PROVIDER_URL"),
+  );
+}
+
+/**
+ * Resolve the provider ring from an explicit override and/or fallback list.
+ *
+ * An explicit override always replaces the entire fallback ring; repeatable
+ * flags should be joined with commas before calling (or passed as an array).
+ */
+export function resolveProviderUrls(
+  override: string | string[] | undefined,
+  defaults: string[],
+  fallback?: string,
+): string[] {
+  if (Array.isArray(override)) {
+    const joined = override.map((value) => value.trim()).filter(Boolean).join(
+      ",",
+    );
+    if (joined) return parseProviderUrls(joined);
+  } else if (override !== undefined) {
+    if (!override.trim()) {
+      throw new ArgumentError("missing PROVIDER_URL");
+    }
+    return parseProviderUrls(override);
+  }
+  const raw = fallback ?? defaults.join(",");
   if (!raw) {
     throw new ArgumentError("missing PROVIDER_URL");
   }

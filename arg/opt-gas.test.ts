@@ -1,5 +1,5 @@
 import { assertEquals } from "@std/assert";
-import type { BanqArgs } from "../cli/banq/banq.ts";
+import type { BanqArgs } from "../banq-cli/cli-args.ts";
 import {
   opt_gas,
   opt_gas_limit,

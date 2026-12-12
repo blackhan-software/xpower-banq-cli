@@ -1,5 +1,9 @@
 import { assertEquals, assertThrows } from "@std/assert";
-import { opt_provider_urls, parseProviderUrls } from "./opt-provider-url.ts";
+import {
+  opt_provider_urls,
+  parseProviderUrls,
+  resolveProviderUrls,
+} from "./opt-provider-url.ts";
 import { ArgumentError } from "./types.ts";
 
 const OPTS = { permissions: { env: true } };
@@ -92,4 +96,29 @@ Deno.test("parseProviderUrls [mixed http and ws]", () => {
     "wss://avalanche.drpc.org/",
     "https://avalanche.drpc.org/",
   ]);
+});
+
+const DEFAULTS = [
+  "https://avalanche.publicnode.com",
+  "https://api.avax.network/ext/bc/C/rpc",
+];
+const RESOLVED_DEFAULTS = [
+  "https://avalanche.publicnode.com/",
+  "https://api.avax.network/ext/bc/C/rpc",
+];
+
+Deno.test("resolveProviderUrls [uses defaults when no override]", () => {
+  assertEquals(resolveProviderUrls(undefined, DEFAULTS), RESOLVED_DEFAULTS);
+  assertEquals(resolveProviderUrls([], DEFAULTS), RESOLVED_DEFAULTS);
+});
+
+Deno.test("resolveProviderUrls [override replaces entire ring]", () => {
+  assertEquals(
+    resolveProviderUrls("https://rpc.example/avax", DEFAULTS),
+    ["https://rpc.example/avax"],
+  );
+  assertEquals(
+    resolveProviderUrls(DEFAULTS, ["https://ignored.example"]),
+    RESOLVED_DEFAULTS,
+  );
 });
