@@ -166,13 +166,23 @@ export class ProviderPool {
         continue;
       }
       this.current_index = start;
+      let saw_null = false;
       for (let i = 0; i < this.urls.length; i++) {
         const index = this.current_index;
         this.getOrCreateProvider(index);
         try {
           const send = this.senders.get(index)!;
-          return await send(method, params);
+          const result = await send(method, params);
+          if (is_block_lookup(method) && result === null) {
+            saw_null = true;
+            this.current_index = (index + 1) % this.urls.length;
+            continue;
+          }
+          return result;
         } catch (e) {
+          if (is_contract_revert(method, e)) {
+            throw e;
+          }
           last_error = e;
           this.penalize(index, method, e);
           console.error(
@@ -181,6 +191,7 @@ export class ProviderPool {
           this.current_index = (index + 1) % this.urls.length;
         }
       }
+      if (saw_null) return null;
       // full pass failed — back off before re-arming the ring
       await sleep(this.retry_delay(cycle, last_error));
       this.cooldowns.clear();
@@ -352,6 +363,14 @@ function retry_after_ms(e: unknown, cap: number): number | undefined {
 }
 
 /**
+ * @returns true when the method is a block lookup whose `null` result should
+ * be confirmed against the remaining providers.
+ */
+function is_block_lookup(method: string): boolean {
+  return method === "eth_getBlockByNumber" || method === "eth_getBlockByHash";
+}
+
+/**
  * @returns true when the error indicates the provider cannot serve a log range
  * (unsupported method, range/size limits).
  */
@@ -360,6 +379,69 @@ function is_log_unsupported(e: unknown): boolean {
   const text = `${message_of(e)} ${info?.responseBody ?? ""}`;
   return /range|not supported|maximum allowed|log response size|block span/i
     .test(text);
+}
+
+/**
+ * @returns true when a call failed because the contract execution reverted,
+ * not because the RPC provider itself failed. Deterministic reverts must be
+ * surfaced to the caller instead of triggering failover/retry loops.
+ */
+function is_contract_revert(method: string, e: unknown): boolean {
+  if (method !== "eth_call" && method !== "eth_estimateGas") return false;
+  const boxed = e as {
+    data?: unknown;
+    reason?: unknown;
+    message?: unknown;
+    info?: { error?: unknown };
+    error?: unknown;
+  };
+  if (boxed?.reason != null || is_revert_data(boxed?.data)) return true;
+  const raw = raw_rpc_error(boxed);
+  if (raw !== undefined) {
+    if (raw.code === 3 || raw.code === "3") return true;
+    if (is_revert_data(raw.data)) return true;
+    if (
+      typeof raw.message === "string" &&
+      /revert|invalid opcode|out of gas/i.test(raw.message)
+    ) {
+      return true;
+    }
+    return false;
+  }
+  // Providers/tests without an attached raw JSON-RPC error.
+  return typeof boxed?.message === "string" &&
+    /revert|invalid opcode|out of gas/i.test(boxed.message);
+}
+
+function is_revert_data(value: unknown): boolean {
+  return typeof value === "string" && value.length > 2 &&
+    /^0x[0-9a-fA-F]*$/.test(value);
+}
+
+function raw_rpc_error(e: unknown): {
+  code?: unknown;
+  message?: string;
+  data?: unknown;
+} | undefined {
+  const boxed = e as {
+    info?: { error?: unknown };
+    error?: unknown;
+  };
+  const raw = boxed?.info?.error ?? boxed?.error;
+  if (raw === undefined || raw === null) return undefined;
+  if (raw instanceof Error) {
+    const extra = raw as Error & { code?: unknown; data?: unknown };
+    return { code: extra.code, message: raw.message, data: extra.data };
+  }
+  if (typeof raw === "object") {
+    const obj = raw as { code?: unknown; message?: unknown; data?: unknown };
+    return {
+      code: obj.code,
+      message: typeof obj.message === "string" ? obj.message : undefined,
+      data: obj.data,
+    };
+  }
+  return { message: String(raw) };
 }
 
 function message_of(e: unknown): string {

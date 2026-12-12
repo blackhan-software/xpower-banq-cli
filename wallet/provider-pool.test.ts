@@ -33,6 +33,18 @@ function error_with(message: string, info?: Record<string, unknown>): Error {
   return e;
 }
 
+/**
+ * Mimic ethers' CALL_EXCEPTION wrapper around a JSON-RPC `eth_call` error.
+ */
+function call_exception(
+  message: string,
+  raw: { code?: unknown; message?: string; data?: unknown },
+): Error {
+  return Object.assign(error_with(message, { error: raw }), {
+    code: "CALL_EXCEPTION",
+  });
+}
+
 /** Always fails with a plain 5xx-style error. */
 function down(): Fake {
   return fake(() => {
@@ -101,6 +113,95 @@ Deno.test("provider-pool: retries full cycles then throws last error", async () 
   // 2 providers × 2 cycles
   assertEquals(a.calls(), 2);
   assertEquals(b.calls(), 2);
+});
+
+Deno.test("provider-pool: eth_call revert does not rotate or cool down", async () => {
+  const revert = call_exception("missing revert data", {
+    code: -32000,
+    message: "execution reverted",
+  });
+  const a = fake((_method, _params, call) => {
+    if (call === 1) throw revert;
+    return "ok";
+  });
+  const b = fake(() => "ok");
+  const pool = new ProviderPool(
+    ["a", "b"],
+    (url) => (url === "a" ? a.provider : b.provider),
+    {
+      start_index: 0,
+      cooldown_ms: 10_000,
+      base_backoff_ms: 1,
+      max_backoff_ms: 2,
+      max_cycles: 3,
+    },
+  );
+  await assertRejects(
+    () => pool.send("eth_call", []),
+    Error,
+    "missing revert data",
+  );
+  assertEquals(a.calls(), 1);
+  assertEquals(b.calls(), 0);
+  // "a" was not cooled down, so the next call still uses it
+  assertEquals(await pool.send("eth_call", []), "ok");
+  assertEquals(a.calls(), 2);
+  assertEquals(b.calls(), 0);
+});
+
+Deno.test("provider-pool: eth_call custom revert data is surfaced immediately", async () => {
+  const revert = call_exception("execution reverted (unknown custom error)", {
+    code: 3,
+    message: "execution reverted",
+    data: "0x12345678",
+  });
+  const a = fake(() => {
+    throw revert;
+  });
+  const b = fake(() => "ok");
+  const pool = new ProviderPool(
+    ["a", "b"],
+    (url) => (url === "a" ? a.provider : b.provider),
+    {
+      start_index: 0,
+      cooldown_ms: 10_000,
+      base_backoff_ms: 1,
+      max_backoff_ms: 2,
+      max_cycles: 3,
+    },
+  );
+  await assertRejects(
+    () => pool.send("eth_call", []),
+    Error,
+    "unknown custom error",
+  );
+  assertEquals(a.calls(), 1);
+  assertEquals(b.calls(), 0);
+});
+
+Deno.test("provider-pool: non-revert eth_call failure still fails over", async () => {
+  const node_error = call_exception("missing revert data", {
+    code: -32005,
+    message: "rate limit exceeded",
+  });
+  const bad = fake(() => {
+    throw node_error;
+  });
+  const good = fake(() => "ok");
+  const pool = new ProviderPool(
+    ["a", "b"],
+    (url) => (url === "a" ? bad.provider : good.provider),
+    {
+      start_index: 0,
+      cooldown_ms: 10_000,
+      base_backoff_ms: 1,
+      max_backoff_ms: 2,
+      max_cycles: 1,
+    },
+  );
+  assertEquals(await pool.send("eth_call", []), "ok");
+  assertEquals(bad.calls(), 1);
+  assertEquals(good.calls(), 1);
 });
 
 Deno.test("provider-pool: marks getLogs-incapable provider and skips it", async () => {
@@ -213,4 +314,50 @@ Deno.test("provider-pool: a patched provider.on does not recurse", () => {
   // would stack-overflow without the captured-original `on`
   primary.on("error", () => {});
   assertEquals(events, ["error"]);
+});
+
+Deno.test("provider-pool: retries null block lookups on the next endpoint", async () => {
+  const missing = fake((method) =>
+    method === "eth_getBlockByNumber" ? null : "other"
+  );
+  const good = fake(() => ({ number: 1 }));
+  const pool = new ProviderPool(
+    ["a", "b"],
+    (url) => (url === "a" ? missing.provider : good.provider),
+    {
+      start_index: 0,
+      cooldown_ms: 10_000,
+      base_backoff_ms: 1,
+      max_backoff_ms: 2,
+      max_cycles: 1,
+    },
+  );
+  assertEquals(
+    await pool.send("eth_getBlockByNumber", ["0x1", false]),
+    { number: 1 },
+  );
+  assertEquals(missing.calls(), 1);
+  assertEquals(good.calls(), 1);
+});
+
+Deno.test("provider-pool: returns null when every endpoint has no block", async () => {
+  const first = fake(() => null);
+  const second = fake(() => null);
+  const pool = new ProviderPool(
+    ["a", "b"],
+    (url) => (url === "a" ? first.provider : second.provider),
+    {
+      start_index: 0,
+      cooldown_ms: 10_000,
+      base_backoff_ms: 1,
+      max_backoff_ms: 2,
+      max_cycles: 3,
+    },
+  );
+  assertEquals(
+    await pool.send("eth_getBlockByNumber", ["0x99", false]),
+    null,
+  );
+  assertEquals(first.calls(), 1);
+  assertEquals(second.calls(), 1);
 });
