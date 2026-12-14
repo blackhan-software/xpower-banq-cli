@@ -7,14 +7,30 @@
 💾 Copy `banq.x86_64-*.run` (or `*.exe`) to an installation folder:
 
 ```sh
-[sudo] cp ./Downloads/banq-mainnet.x86_64-linux.run /usr/local/bin/banq
+[sudo] cp ./Downloads/banq.x86_64-linux.run /usr/local/bin/banq
 ```
+
+The same binary serves both networks; pass `--mainnet` (default) or `--testnet`.
 
 🏦 Mark `banq` as an executable: on Linux (et al.)
 
 ```sh
 [sudo] chmod +x /usr/local/bin/banq
 ```
+
+🤖 Copy `banq-mcp.x86_64-*.run` (or `*.exe`) to an installation folder:
+
+```sh
+[sudo] cp ./Downloads/banq-mcp.x86_64-linux.run /usr/local/bin/banq-mcp
+```
+
+🏦 Mark `banq-mcp` as an executable: on Linux (et al.)
+
+```sh
+[sudo] chmod +x /usr/local/bin/banq-mcp
+```
+
+The same binary serves both networks; it defaults to mainnet, and `--mainnet` or `--testnet` can be passed at startup.
 
 ## Usage
 
@@ -27,8 +43,12 @@ export PRIVATE_KEY=0x... # required -- unless the Ledger HW is used
 🌐 Define the URL of an Avalanche RPC provider: optional
 
 ```sh
-export PROVIDER_URL=https://api.avax.network/ext/bc/C/rpc # default
+export PROVIDER_URL=https://avalanche.publicnode.com,https://api.avax.network/ext/bc/C/rpc # default (mainnet)
 ```
+
+> **RPC override:** `PROVIDER_URL` accepts a comma-separated list. Passing
+> `--provider-url` (or `--rpc` to `banq-mcp`) replaces the entire built-in ring;
+> include every endpoint you want to keep.
 
 🏦 Invoke the `banq` command-line interface:
 
@@ -146,6 +166,89 @@ nc -l 8765 | banq xpow-mint [-Y|--broadcast] -Pj [--batch-size=1] # nc: netcat; 
 banq apow-claim APOW --nft-id=202500 [-Y|--broadcast]
 banq apow-claim-batch APOW --nft-id=202500,202503 [-Y|--broadcast]
 ```
+
+## MCP Server (Read-only)
+
+🤖 `banq-mcp` is a read-only Model Context Protocol server for AI harnesses. It exposes eleven tools over stdio — pools, positions, health, rates, caps, oracle quotes, PoW difficulty, ACMA roles, vault/wrapper state, and pool configuration — and owns no wallet or key. It is a separate binary; there is no `banq mcp` subcommand.
+
+🔎 Check the tool catalogue (written to stderr, then exits):
+
+```sh
+banq-mcp --list-tools
+```
+
+### Run directly
+
+🌐 The network defaults to mainnet: pass `--testnet` for Fuji, or use `--mainnet`, `--network mainnet|testnet`, or `BANQ_MCP_NETWORK=mainnet|testnet`.
+
+```sh
+banq-mcp --mainnet \
+  [--rpc https://avalanche.publicnode.com] \
+  [--rpc https://api.avax.network/ext/bc/C/rpc] \
+  [--run v11c]
+```
+
+Without `--rpc`, `banq-mcp` uses the same built-in provider ring as `banq` (`mainnet`: [1] and [2]). `--rpc` is repeatable and replaces the entire built-in ring; pass it multiple times (or use comma-separated URLs) to specify multiple endpoints. stdout carries JSON-RPC frames only; diagnostics go to stderr.
+
+[1]: https://avalanche.publicnode.com
+[2]: https://api.avax.network/ext/bc/C/rpc
+
+### OpenCode integration
+
+🔌 Add a `banq` entry under `mcp.servers` in `opencode.jsonc` (project or `~/.config/opencode/opencode.jsonc` for global use):
+
+```jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "banq": {
+        "type": "local",
+        "command": [
+          "banq-mcp",
+          "--mainnet",
+          "--rpc",
+          "https://avalanche.publicnode.com",
+          "--rpc",
+          "https://api.avax.network/ext/bc/C/rpc"
+        ]
+      }
+    }
+  }
+}
+```
+
+Or add it with the CLI:
+
+```sh
+opencode mcp add banq --global -- banq-mcp --mainnet
+opencode mcp list
+```
+
+OpenCode connects automatically and exposes the tools under the `banq` server (for example `banq_get_position`, or `tools.banq.get_position` in Code Mode).
+
+### Other AI harnesses
+
+Any MCP host that can spawn a local stdio server works. Use the binary path and explicit network flag:
+
+```json
+{
+  "mcpServers": {
+    "banq": {
+      "command": "banq-mcp",
+      "args": [
+        "--mainnet",
+        "--rpc",
+        "https://avalanche.publicnode.com",
+        "--rpc",
+        "https://api.avax.network/ext/bc/C/rpc"
+      ]
+    }
+  }
+}
+```
+
+Use `--testnet` for Fuji. Do **not** add `PRIVATE_KEY` to the server's environment block: the MCP server never needs it and cannot sign.
 
 ## Copyright
 
