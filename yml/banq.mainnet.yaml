@@ -1,14 +1,8 @@
 # Avalanche Mainnet — banq config
 provider:
   urls: [
-    "https://api.avax.network/ext/bc/C/rpc",
-    "https://avalanche-c-chain-rpc.publicnode.com",
-    "https://avalanche-mainnet.gateway.tenderly.co",
-    "https://rpc.sentio.xyz/avalanche",
     "https://avalanche.publicnode.com",
-    "https://avalanche-rpc.publicnode.com",
-    "https://avalanche-c-chain.publicnode.com",
-    "https://avalanche.gateway.tenderly.co",
+    "https://api.avax.network/ext/bc/C/rpc",
   ]
 contract_run: v11c
 contracts:
