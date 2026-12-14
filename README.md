@@ -1,5 +1,5 @@
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/blackhan-software/xpower-banq-cli)
-[![CI Main](https://github.com/blackhan-software/xpower-banq-cli/actions/workflows/ci-main.yml/badge.svg)](https://github.com/blackhan-software/xpower-banq-cli/actions/workflows/ci-main.yml)
+[![CI Main](https://github.com/blackhan-software/xpower-banq-banq-cli/actions/workflows/ci-main.yml/badge.svg)](https://github.com/blackhan-software/xpower-banq-banq-cli/actions/workflows/ci-main.yml)
 
 # XPower Banq CLI: Lending & Borrowing
 
@@ -17,10 +17,16 @@
 deno run install
 ```
 
-👷 Build `banq` distributables: for Linux, macOS and Windows (64 bit)
+👷 Build the `banq` CLI: one binary for both networks, for Linux, macOS and Windows (64 bit)
 
 ```sh
-deno run build-banq
+deno task build-banq-cli
+```
+
+🤖 Build the read-only MCP server (`banq-mcp`): one binary for both networks
+
+```sh
+deno task build-banq-mcp
 ```
 
 [deno]: https://deno.com/
@@ -30,8 +36,10 @@ deno run build-banq
 💾 Copy `banq.x86_64-*.run` (or `*.exe`) to an installation folder:
 
 ```sh
-[sudo] cp ./dist/banq-mainnet.x86_64-linux.run /usr/local/bin/banq
+[sudo] cp ./dist/banq.x86_64-linux.run /usr/local/bin/banq
 ```
+
+The same binary serves both networks; pass `--mainnet` (default) or `--testnet`.
 
 🏦 Mark `banq` as an executable: on Linux (et al.)
 
@@ -40,6 +48,16 @@ deno run build-banq
 ```
 
 ## Usage
+
+🌐 Choose the network: optional (default: mainnet)
+
+```sh
+banq --mainnet ... # Avalanche C-Chain (43114) [default]
+banq --testnet ... # Fuji (43113)
+```
+
+> `--network mainnet|testnet` and `BANQ_NETWORK=mainnet|testnet` are also
+> supported; explicit flags override the environment variable.
 
 📜 Define the contract-run version: optional
 
@@ -50,8 +68,12 @@ export CONTRACT_RUN=v11c # default; v11a, v11b, v11c.
 🌐 Define the URL of an Avalanche RPC provider: optional
 
 ```sh
-export PROVIDER_URL=https://api.avax.network/ext/bc/C/rpc # default
+export PROVIDER_URL=https://avalanche.publicnode.com,https://api.avax.network/ext/bc/C/rpc # default (mainnet)
 ```
+
+> **RPC override:** `PROVIDER_URL` accepts a comma-separated list. Passing
+> `--provider-url` (or `--rpc` to `banq-mcp`) replaces the entire built-in ring;
+> include every endpoint you want to keep.
 
 🔑 Define the private-key of your user account: conditional
 
@@ -240,16 +262,112 @@ banq apow-claim APOW --nft-id=202500 [-Y|--broadcast]
 banq apow-claim-batch APOW --nft-id=202500,202503 [-Y|--broadcast]
 ```
 
+## MCP Server (Read-only)
+
+🤖 `banq-mcp` is a read-only Model Context Protocol server for AI harnesses. It exposes fourteen tools over stdio — pools, positions, holders (suppliers/borrowers, including ERC-4626 wrapped supply positions), health, rates, caps, oracle quotes, PoW difficulty, ACMA roles, vault/wrapper state, pool configuration, historical protocol events, and the event-type catalogue — and owns no wallet or key. It is a separate binary; there is no `banq mcp` subcommand.
+
+`get_events` scans RPC logs on demand; it has no background history worker. Without a lower bound it queries the seven days before an anchored upper block, newest first, but each page is additionally bounded by a block/time budget, so a page with `next_cursor` is incomplete even when empty and must be continued with the cursor. Results include emitted token amounts with decimals—including vault and wrapper share amounts—and an opaque continuation cursor. The `token` filter matches the event's market/underlying token (symbol or address; wrapper contracts match their resolved asset token). Retired deployments can be retained for history under `events.contracts`, and optional `events` settings (`window_days`, `max_blocks`, `deadline_ms`, `request_timeout_ms`, `chunk_blocks`, `chunk_blocks_max`) tune the scan budget and chunking. Address lists are batched for RPC compatibility, transient null blocks are retried, timestamp resolution calibrates a recent block rate, estimates and brackets the target with bounded exponential probes and guarded interpolation, and returns clear `not_found` guidance for out-of-history ranges; slow or fast RPC responses adapt the chunk size to observed latency (persisting the learned size across cursor pages), slow RPC requests yield an incomplete page with `next_cursor` instead of failing, and background holder/role indexing pauses while an event query is active.
+
+`get_holders` reads Routescan's token-holder list with a 3-minute in-process cache. Set `BANQ_ROUTESCAN_API_KEY` (or `ROUTESCAN_API_KEY`) when running the server if you have a key; keyless calls are attempted otherwise. An in-memory RPC `Transfer`-log index is warmed in the background at startup (bounded concurrency); it is used automatically when Routescan fails, or directly with `source: "rpc"` (`source: "auto"` is the default; `source: "routescan"` disables fallback). Set `BANQ_MCP_HOLDERS_PREWARM=0` to skip startup holder-index prewarm; on-demand indexing still works.
+
+Fallback responses carry `source: "rpc"`, `fallback`, optional `explorer_error`, and scan metadata, returning `status: "indexing"` / `partial: true` with `holders: null` while the index warms up (retry shortly). `wrapped: true` returns holders of a token's ERC-4626 supply wrapper shares; unwrapped lists may show the wrapper contract itself as a holder.
+
+### Install
+
+```sh
+[sudo] cp ./dist/banq-mcp.x86_64-linux.run /usr/local/bin/banq-mcp
+[sudo] chmod +x /usr/local/bin/banq-mcp
+```
+
+🔎 Check the tool catalogue (written to stderr, then exits):
+
+```sh
+banq-mcp --list-tools
+```
+
+### Run directly
+
+🌐 The network defaults to mainnet: pass `--testnet` for Fuji, or use `--mainnet`, `--network mainnet|testnet`, or `BANQ_MCP_NETWORK=mainnet|testnet`.
+
+```sh
+banq-mcp --mainnet \
+  [--rpc https://avalanche.publicnode.com] \
+  [--rpc https://api.avax.network/ext/bc/C/rpc] \
+  [--run v11c]
+```
+
+Without `--rpc`, `banq-mcp` uses the same built-in provider ring as `banq` (`mainnet`: [1] and [2]). `--rpc` is repeatable and replaces the entire built-in ring; pass it multiple times (or use comma-separated URLs) to specify multiple endpoints. stdout carries JSON-RPC frames only; diagnostics go to stderr.
+
+[1]: https://avalanche.publicnode.com
+[2]: https://api.avax.network/ext/bc/C/rpc
+
+### OpenCode integration
+
+🔌 Add a `banq` entry under `mcp.servers` in `opencode.jsonc` (project or `~/.config/opencode/opencode.jsonc` for global use):
+
+```jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "banq": {
+        "type": "local",
+        "command": [
+          "banq-mcp",
+          "--mainnet",
+          "--rpc",
+          "https://avalanche.publicnode.com",
+          "--rpc",
+          "https://api.avax.network/ext/bc/C/rpc"
+        ]
+      }
+    }
+  }
+}
+```
+
+Or add it with the CLI:
+
+```sh
+opencode mcp add banq --global -- banq-mcp --mainnet
+opencode mcp list
+```
+
+OpenCode connects automatically and exposes the tools under the `banq` server (for example `banq_get_position`, or `tools.banq.get_position` in Code Mode).
+
+### Other AI harnesses
+
+Any MCP host that can spawn a local stdio server works. Use the binary path and explicit network flag:
+
+```json
+{
+  "mcpServers": {
+    "banq": {
+      "command": "banq-mcp",
+      "args": [
+        "--mainnet",
+        "--rpc",
+        "https://avalanche.publicnode.com",
+        "--rpc",
+        "https://api.avax.network/ext/bc/C/rpc"
+      ]
+    }
+  }
+}
+```
+
+Use `--testnet` for Fuji. Do **not** add `PRIVATE_KEY` to the server's environment block: the MCP server never needs it and cannot sign.
+
 ## Development
 
-Config lives in YAML (`yml/banq.mainnet.yaml` / `yml/banq.testnet.yaml`, plus gitignored `yml/*.local.yaml` overrides). `cfg/generate.ts` flattens it into `.env/banq.{net}.env`, consumed via `--env`.
+Config lives in YAML (`yml/banq.mainnet.yaml` / `yml/banq.testnet.yaml`, plus gitignored `yml/*.local.yaml` overrides). The CLI and MCP server load it at runtime; compiled binaries embed the base YAML only. `cfg/generate.ts` remains available for generating `.env/banq.{net}.env` artifacts (used by the test suite via `--env`).
 
 ### Run
 
 ```sh
 npm run banq
 # or:
-deno run -A cfg/generate.ts --network=mainnet && deno run -A --env=.env/banq.mainnet.env ./cli/banq/banq-main.ts
+deno run -A ./banq-cli/cli-main.ts
 ```
 
 ### Test
