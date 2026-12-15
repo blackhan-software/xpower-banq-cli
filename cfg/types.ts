@@ -29,4 +29,33 @@ export interface Config {
   };
   /** Role labels → address, folded from `.env.contacts` (`{ROLE}_ADDRESS`). */
   contacts?: Record<string, string>;
+  /**
+   * Additional historical contracts for event scanning. Active pool addresses
+   * are supplied automatically by the runtime; this list retains retired
+   * deployments and optionally direct child contracts.
+   */
+  events?: {
+    contracts: EventContractConfig[];
+    /** Default look-back window when no lower bound is supplied. */
+    window_days?: number;
+    /** Maximum blocks scanned per `get_events` page. */
+    max_blocks?: number;
+    /** Time budget for one `get_events` scan. */
+    deadline_ms?: number;
+    /** Maximum time for one RPC request during an event scan. */
+    request_timeout_ms?: number;
+    /** Initial `eth_getLogs` block chunk size. */
+    chunk_blocks?: number;
+    /** Upper bound for adaptive `eth_getLogs` chunk growth. */
+    chunk_blocks_max?: number;
+  };
 }
+
+export type EventContractConfig = {
+  address: string;
+  run: RunVersion;
+  family: "pool" | "position" | "vault" | "wrapper";
+  pool?: string;
+  market_token?: string;
+  asset?: string;
+};

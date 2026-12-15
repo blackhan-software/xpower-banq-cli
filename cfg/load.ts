@@ -1,9 +1,8 @@
 import { parse } from "@std/yaml";
 
-import { ArgumentError, type RunVersion } from "../arg/types.ts";
+import { ArgumentError, RUN_VERSIONS, type RunVersion } from "../arg/types.ts";
 import type { Config } from "./types.ts";
 
-const RUN_VERSIONS: RunVersion[] = ["v11a", "v11b", "v11c"];
 const ADDRESS_RX = /^0x[0-9a-fA-F]{40}$/;
 const HD_REGEX = /^m(\/\d+'?)+$/;
 
@@ -64,6 +63,20 @@ export function merge_config(base: Config, over: Config): Config {
       pools,
     },
     contacts: { ...base.contacts, ...over.contacts },
+    events: {
+      contracts: [
+        ...(base.events?.contracts ?? []),
+        ...(over.events?.contracts ?? []),
+      ],
+      window_days: over.events?.window_days ?? base.events?.window_days,
+      max_blocks: over.events?.max_blocks ?? base.events?.max_blocks,
+      deadline_ms: over.events?.deadline_ms ?? base.events?.deadline_ms,
+      request_timeout_ms: over.events?.request_timeout_ms ??
+        base.events?.request_timeout_ms,
+      chunk_blocks: over.events?.chunk_blocks ?? base.events?.chunk_blocks,
+      chunk_blocks_max: over.events?.chunk_blocks_max ??
+        base.events?.chunk_blocks_max,
+    },
   };
 }
 
@@ -145,12 +158,81 @@ function validate_sections(obj: Record<string, unknown>): Config {
     );
   }
 
+  let events: Config["events"];
+  if (obj.events !== undefined) {
+    const events_map = as_map(obj.events, "events");
+    const raw_contracts = events_map.contracts ?? [];
+    if (!Array.isArray(raw_contracts)) {
+      throw new ArgumentError("config: events.contracts must be a list");
+    }
+    const contracts = raw_contracts.map((raw, index) => {
+      const path = `events.contracts.${index}`;
+      const entry = as_map(raw, path);
+      const address = validate_address(entry.address, `${path}.address`);
+      const run = entry.run;
+      if (
+        typeof run !== "string" ||
+        !RUN_VERSIONS.includes(run as RunVersion)
+      ) {
+        throw new ArgumentError(`config: ${path}.run is not a valid run`);
+      }
+      const family = entry.family;
+      if (
+        family !== "pool" && family !== "position" && family !== "vault" &&
+        family !== "wrapper"
+      ) {
+        throw new ArgumentError(`config: ${path}.family is not valid`);
+      }
+      const out: NonNullable<Config["events"]>["contracts"][number] = {
+        address,
+        run: run as RunVersion,
+        family,
+      };
+      if (entry.pool !== undefined) {
+        if (typeof entry.pool !== "string") {
+          throw new ArgumentError(`config: ${path}.pool must be a string`);
+        }
+        out.pool = entry.pool;
+      }
+      for (const key of ["market_token", "asset"] as const) {
+        if (entry[key] !== undefined) {
+          out[key] = validate_address(entry[key], `${path}.${key}`);
+        }
+      }
+      return out;
+    });
+    events = { contracts };
+    if (events_map.window_days !== undefined) {
+      events.window_days = validate_positive_number(
+        events_map.window_days,
+        "events.window_days",
+      );
+    }
+    for (
+      const key of [
+        "max_blocks",
+        "deadline_ms",
+        "request_timeout_ms",
+        "chunk_blocks",
+        "chunk_blocks_max",
+      ] as const
+    ) {
+      if (events_map[key] !== undefined) {
+        events[key] = validate_positive_integer(
+          events_map[key],
+          `events.${key}`,
+        );
+      }
+    }
+  }
+
   return {
     provider,
     contract_run,
     accounts,
     contracts: { caps, pool_caps, pools },
     contacts,
+    events,
   };
 }
 
@@ -191,6 +273,22 @@ function validate_run_map(
     out[run as RunVersion] = validate_address(addr, `${path}.${run}`);
   }
   return out;
+}
+
+function validate_positive_number(value: unknown, path: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+    throw new ArgumentError(`config: ${path} must be a positive number`);
+  }
+  return value;
+}
+
+function validate_positive_integer(value: unknown, path: string): number {
+  if (
+    typeof value !== "number" || !Number.isInteger(value) || value <= 0
+  ) {
+    throw new ArgumentError(`config: ${path} must be a positive integer`);
+  }
+  return value;
 }
 
 function validate_address(addr: unknown, path: string): string {
