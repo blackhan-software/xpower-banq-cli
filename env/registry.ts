@@ -1,8 +1,10 @@
 import { ethers } from "ethers";
 
 import { ArgumentError, type RunVersion } from "../arg/types.ts";
-import { pool_abi } from "../cmd/banq/abi/abis.ts";
-import TOKEN_ABI from "../cmd/banq/abi/erc20-abi.json" with { type: "json" };
+import { pool_abi } from "../contract/abi/abis.ts";
+import TOKEN_ABI from "../contract/abi/erc20-abi.json" with {
+  type: "json",
+};
 import { addressOf } from "../function/address.ts";
 import { as_bigint } from "../function/as-bigint.ts";
 import { address_by } from "./find-by.ts";
