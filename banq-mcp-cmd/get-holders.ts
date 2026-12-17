@@ -111,6 +111,7 @@ function scan_meta(
   range_reason: string | null,
 ): Record<string, unknown> {
   return {
+    phase: snapshot.phase,
     from_block: snapshot.from_block,
     to_block: snapshot.indexed_to,
     indexed_to: snapshot.indexed_to,
@@ -293,20 +294,28 @@ async function fallback_output(
       ? (snapshot.last_error?.reason ?? "index_failed")
       : "indexing";
     const state_label = status === "error" ? "unavailable" : "warming up";
+    const phase_label = snapshot.phase === null ? "" : ` (${snapshot.phase})`;
+    const retry_hint = status === "error"
+      ? snapshot.last_error?.reason === "timeout"
+        ? "retry the request to resume from its saved cursor"
+        : "retry shortly"
+      : "retry shortly";
     const text = fallback
-      ? `Routescan failed (${explorer_error.reason}); RPC holder index is ${state_label} for ${args.symbol} in ${args.pool}; retry shortly`
-      : `RPC holder index is ${state_label} for ${args.symbol} in ${args.pool}; retry shortly`;
+      ? `Routescan failed (${explorer_error.reason}); RPC holder index is ${state_label}${phase_label} for ${args.symbol} in ${args.pool}; ${retry_hint}`
+      : `RPC holder index is ${state_label}${phase_label} for ${args.symbol} in ${args.pool}; ${retry_hint}`;
     return {
       text,
       structured: {
         ...base,
         ...explorer_fields,
         status,
+        phase: snapshot.phase,
         partial: true,
         stale: snapshot.stale,
         reason,
         has_more: false,
         last_error: snapshot.last_error,
+        retry_after_ms: ctx.holders_index.refresh_ms,
         scan: scan_meta(snapshot, false, reason),
         fetched_at: snapshot.updated_at,
         cached: false,
@@ -349,6 +358,7 @@ async function fallback_output(
         ...base,
         ...explorer_fields,
         status,
+        phase: snapshot.phase,
         partial,
         stale,
         reason,
@@ -385,6 +395,7 @@ async function fallback_output(
       ...base,
       ...explorer_fields,
       status,
+      phase: snapshot.phase,
       partial,
       stale,
       reason,

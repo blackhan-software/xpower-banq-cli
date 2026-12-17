@@ -66,6 +66,7 @@ export type ContextOptions = {
   holders_index_max_targets?: number;
   holders_index_max_concurrency?: number;
   holders_index_background_concurrency?: number;
+  holders_index_warmup_ms?: number;
   holders_index_now?: () => number;
   holders_index_logger?: (message: string) => void;
   event_contracts?: EventContractManifest[];
@@ -107,6 +108,7 @@ export function context(options: ContextOptions): McpContext {
     max_targets: options.holders_index_max_targets,
     max_concurrency: options.holders_index_max_concurrency,
     background_concurrency: options.holders_index_background_concurrency,
+    warmup_ms: options.holders_index_warmup_ms,
     now: options.holders_index_now,
     logger: options.holders_index_logger,
   });

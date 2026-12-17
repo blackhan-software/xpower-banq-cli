@@ -11,6 +11,7 @@ import {
   fixture_handlers,
   fixture_registry,
   FixtureProvider,
+  type Reply,
   RUN,
   S_POS_A,
   S_POS_B,
@@ -538,6 +539,269 @@ Deno.test("mcp holders index: pause mid-scan resumes from cursor", async () => {
       HOLDER_B,
     ]);
   } finally {
+    index.stop();
+  }
+});
+
+class GatedDeployProvider extends HolderTestProvider {
+  readonly hit: Promise<void>;
+  readonly release: () => void;
+  readonly #gate: Promise<void>;
+  readonly #mark_hit: () => void;
+  #first = true;
+
+  constructor(
+    handlers = fixture_handlers(),
+    head = 100,
+    deploy_block = 10,
+  ) {
+    super(handlers, head, deploy_block);
+    let release = () => {};
+    this.#gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    this.release = release;
+    let mark_hit = () => {};
+    this.hit = new Promise<void>((resolve) => {
+      mark_hit = resolve;
+    });
+    this.#mark_hit = mark_hit;
+  }
+
+  override async getCode(
+    address: string,
+    blockTag?: ethers.BlockTag,
+  ): Promise<string> {
+    if (this.#first) {
+      this.#first = false;
+      this.#mark_hit();
+      await this.#gate;
+    }
+    return await super.getCode(address, blockTag);
+  }
+}
+
+Deno.test("mcp holders index: publishes deploy and scanning phases", async () => {
+  const handlers = fixture_handlers();
+  const provider = new GatedDeployProvider(handlers, 100, 10);
+  provider.logs = [
+    transfer_log({
+      address: addr(S_POS_A),
+      to: HOLDER_A,
+      value: 1_000n * WAD,
+      block: 20,
+    }),
+  ];
+  const index = new HolderIndex({
+    provider,
+    chain_id: CHAIN_ID,
+    refresh_ms: 60_000,
+    idle_ms: 60_000,
+    now: () => 1_000,
+  });
+  try {
+    const initial = index.request(addr(S_POS_A));
+    assertEquals(initial.status, "indexing");
+    assertEquals(initial.phase, "queued");
+    await provider.hit;
+    await wait_for(() =>
+      index.snapshot(addr(S_POS_A)).phase === "resolving_deploy"
+    );
+    const resolving = index.snapshot(addr(S_POS_A));
+    assertEquals(resolving.status, "indexing");
+    assertEquals(resolving.head_block, 100);
+    assertEquals(resolving.from_block, null);
+    assertEquals(resolving.deploy_block, null);
+    assertEquals(resolving.indexed_to, null);
+    assertEquals(resolving.holders, null);
+    assertEquals(resolving.partial, true);
+
+    provider.release();
+    await wait_for(() => index.snapshot(addr(S_POS_A)).status === "ready");
+    const ready = index.snapshot(addr(S_POS_A));
+    assertEquals(ready.phase, "ready");
+    assertEquals(ready.from_block, 10);
+    assertEquals(ready.deploy_block, 10);
+    assertEquals(ready.indexed_to, 100);
+    assertEquals(ready.holders?.length, 1);
+  } finally {
+    provider.release();
+    index.stop();
+  }
+});
+
+class BlockingSecondLogProvider extends HolderTestProvider {
+  block_from_call: number;
+  calls = 0;
+  readonly release: () => void;
+  readonly #gate: Promise<void>;
+
+  constructor(
+    handlers = fixture_handlers(),
+    head = 100,
+    deploy_block = 10,
+    block_from_call = 2,
+  ) {
+    super(handlers, head, deploy_block);
+    this.block_from_call = block_from_call;
+    let release = () => {};
+    this.#gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    this.release = release;
+  }
+
+  override async getLogs(filter?: ethers.Filter): Promise<ethers.Log[]> {
+    this.calls++;
+    if (this.calls >= this.block_from_call) await this.#gate;
+    return await super.getLogs(filter);
+  }
+
+  unblock(): void {
+    this.block_from_call = Number.MAX_SAFE_INTEGER;
+    this.release();
+  }
+}
+
+Deno.test("mcp holders index: warm-up timeout is observable and resumes from cursor", async () => {
+  const handlers = fixture_handlers();
+  const provider = new BlockingSecondLogProvider(handlers, 100, 10, 2);
+  provider.logs = [
+    transfer_log({
+      address: addr(S_POS_A),
+      to: HOLDER_A,
+      value: 1_000n * WAD,
+      block: 20,
+    }),
+  ];
+  const index = new HolderIndex({
+    provider,
+    chain_id: CHAIN_ID,
+    chunk_blocks: 10,
+    warmup_ms: 60,
+    refresh_ms: 60_000,
+    idle_ms: 60_000,
+    now: () => 1_000,
+  });
+  try {
+    index.request(addr(S_POS_A));
+    await wait_for(() => index.snapshot(addr(S_POS_A)).status === "error");
+    const timed_out = index.snapshot(addr(S_POS_A));
+    assertEquals(timed_out.phase, "error");
+    assertEquals(timed_out.last_error?.reason, "timeout");
+    assert(
+      timed_out.last_error?.message.includes("warm-up exceeded") &&
+        timed_out.last_error.message.includes("retry"),
+    );
+    assertEquals(timed_out.holders, null);
+    assertEquals(timed_out.deploy_block, 10);
+    assertEquals(timed_out.head_block, 100);
+    assertEquals(timed_out.indexed_to, 19);
+    assertEquals(timed_out.partial, true);
+
+    provider.unblock();
+    index.request(addr(S_POS_A));
+    await wait_for(() => index.snapshot(addr(S_POS_A)).status === "ready");
+    const ready = index.snapshot(addr(S_POS_A));
+    assertEquals(ready.phase, "ready");
+    assertEquals(ready.indexed_to, 100);
+    assertEquals(ready.holders?.map((h) => h.address), [HOLDER_A]);
+  } finally {
+    provider.unblock();
+    index.stop();
+  }
+});
+
+class GatedAddressLogProvider extends HolderTestProvider {
+  readonly hit: Promise<void>;
+  readonly release: () => void;
+  readonly #gate: Promise<void>;
+  readonly #address: string;
+  readonly #mark_hit: () => void;
+  #first = true;
+
+  constructor(
+    handlers: Map<string, Reply>,
+    head: number,
+    deploy_block: number,
+    gated_address: string,
+  ) {
+    super(handlers, head, deploy_block);
+    this.#address = gated_address.toLowerCase();
+    let release = () => {};
+    this.#gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    this.release = release;
+    let mark_hit = () => {};
+    this.hit = new Promise<void>((resolve) => {
+      mark_hit = resolve;
+    });
+    this.#mark_hit = mark_hit;
+  }
+
+  override async getLogs(filter?: ethers.Filter): Promise<ethers.Log[]> {
+    const address = filter?.address ? String(filter.address).toLowerCase() : "";
+    if (this.#first && address === this.#address) {
+      this.#first = false;
+      this.#mark_hit();
+      await this.#gate;
+    }
+    return await super.getLogs(filter);
+  }
+}
+
+Deno.test("mcp holders index: interactive request preempts busy prewarm without duplicate work", async () => {
+  const handlers = fixture_handlers();
+  const provider = new GatedAddressLogProvider(
+    handlers,
+    100,
+    10,
+    addr(S_POS_A),
+  );
+  provider.logs = [
+    transfer_log({
+      address: addr(S_POS_A),
+      to: HOLDER_A,
+      value: 1_000n * WAD,
+      block: 20,
+    }),
+    transfer_log({
+      address: addr(B_POS_A),
+      to: HOLDER_B,
+      value: 500n * WAD,
+      block: 20,
+    }),
+  ];
+  const index = new HolderIndex({
+    provider,
+    chain_id: CHAIN_ID,
+    refresh_ms: 60_000,
+    idle_ms: 60_000,
+    max_concurrency: 2,
+    background_concurrency: 1,
+    now: () => 1_000,
+  });
+  try {
+    index.start(() => Promise.resolve([addr(S_POS_A), addr(B_POS_A)]));
+    await provider.hit;
+    const calls_before = provider.block_calls;
+
+    const same = index.request(addr(S_POS_A));
+    assertEquals(same.status, "indexing");
+    assertEquals(provider.block_calls, calls_before);
+
+    const requested = index.request(addr(B_POS_A));
+    assertEquals(requested.status, "indexing");
+    await wait_for(() => index.snapshot(addr(B_POS_A)).status === "ready");
+    assertEquals(index.snapshot(addr(B_POS_A)).holders?.length, 1);
+    assertEquals(index.snapshot(addr(S_POS_A)).status, "indexing");
+
+    provider.release();
+    await wait_for(() => index.snapshot(addr(S_POS_A)).status === "ready");
+    assertEquals(index.snapshot(addr(S_POS_A)).holders?.length, 1);
+  } finally {
+    provider.release();
     index.stop();
   }
 });

@@ -122,8 +122,9 @@ export function register_tools(server: McpServerType, ctx: McpContext): void {
         "and cached for up to 3 minutes. An in-memory RPC Transfer-log index is " +
         "warmed in the background; it is used automatically when Routescan fails " +
         "or directly when source='rpc' (source='auto' default, 'routescan' " +
-        "disables fallback). Returns status indexing/partial with scan progress " +
-        "until warmed. wrapped=true returns holders of the ERC-4626 wrapped " +
+        "disables fallback). Returns status indexing/partial with phase and scan " +
+        "progress until warmed; warm-up is bounded and retryable. " +
+        "wrapped=true returns holders of the ERC-4626 wrapped " +
         "supply position shares instead of the raw position holders.",
       inputSchema: {
         pool: POOL,

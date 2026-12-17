@@ -5,7 +5,7 @@ import { pool_contract } from "../contract/read/contracts.ts";
 import { read_wrapper_ref } from "../contract/read/wrapper.ts";
 import { blockSearch } from "../contract/scan/block-search.ts";
 import type { McpContext } from "./mcp-context.ts";
-import { error_message, error_reason } from "./mcp-errors.ts";
+import { error_message, error_reason, McpError } from "./mcp-errors.ts";
 import { log } from "./mcp-log.ts";
 import { scan_range } from "../contract/scan/log-scan.ts";
 import type {
@@ -35,6 +35,8 @@ export const MAX_HOLDER_INDEX_TARGETS = 128;
 export const DEFAULT_HOLDER_INDEX_MAX_CONCURRENCY = 2;
 /** Background/prewarm scans allowed concurrently (reserves interactive room). */
 export const DEFAULT_HOLDER_INDEX_BACKGROUND_CONCURRENCY = 1;
+/** Bound one initial deploy lookup + historical scan attempt. */
+export const DEFAULT_HOLDER_INDEX_WARMUP_MS = 60_000;
 
 const TOTAL_SUPPLY_IFACE = new ethers.Interface([
   "function totalSupply() view returns (uint256)",
@@ -56,6 +58,7 @@ export type HolderIndexOptions = {
   max_targets?: number;
   max_concurrency?: number;
   background_concurrency?: number;
+  warmup_ms?: number;
   now?: () => number;
   logger?: (message: string) => void;
 };
@@ -101,6 +104,7 @@ export class HolderIndex {
   readonly #max_targets: number;
   readonly #max_concurrency: number;
   readonly #background_concurrency: number;
+  readonly #warmup_ms: number;
   readonly #now: () => number;
   readonly #logger: (message: string) => void;
   readonly #states = new Map<string, TargetState>();
@@ -129,6 +133,10 @@ export class HolderIndex {
       options.background_concurrency ??
         DEFAULT_HOLDER_INDEX_BACKGROUND_CONCURRENCY,
     );
+    this.#warmup_ms = Math.max(
+      1,
+      options.warmup_ms ?? DEFAULT_HOLDER_INDEX_WARMUP_MS,
+    );
     this.#now = options.now ?? (() => Date.now());
     this.#logger = options.logger ?? log;
   }
@@ -136,6 +144,11 @@ export class HolderIndex {
   /** @returns the current clock used for snapshot ages (ms). */
   now_ms(): number {
     return this.#now();
+  }
+
+  /** @returns the configured refresh interval for actionable retry guidance. */
+  get refresh_ms(): number {
+    return this.#refresh_ms;
   }
 
   /**
@@ -243,6 +256,9 @@ export class HolderIndex {
         state.timer = undefined;
       }
       this.enqueue(state);
+    } else if (state.queued) {
+      // Promote a target already queued by prewarm into an interactive slot.
+      this.drain();
     }
     return this.clone_snapshot(state.snapshot);
   }
@@ -297,7 +313,10 @@ export class HolderIndex {
   private new_state(address: string): TargetState {
     return {
       address,
-      snapshot: empty_snapshot(address, "indexing"),
+      snapshot: {
+        ...empty_snapshot(address, "indexing"),
+        phase: "queued",
+      },
       balances: new Map(),
       recent: new Map(),
       cursor: null,
@@ -327,6 +346,7 @@ export class HolderIndex {
     const deploy = state.deploy_block;
     state.snapshot = {
       ...empty_snapshot(state.address, "indexing"),
+      phase: "queued",
       from_block: deploy,
       deploy_block: deploy,
     };
@@ -468,28 +488,89 @@ export class HolderIndex {
     }
   }
 
+  private publish_progress(
+    state: TargetState,
+    patch: Partial<HolderIndexSnapshot>,
+  ): void {
+    state.snapshot = {
+      ...state.snapshot,
+      ...patch,
+      address: state.address,
+      updated_at: new Date(this.#now()).toISOString(),
+    };
+  }
+
   private async bootstrap(state: TargetState, head: number): Promise<void> {
+    const deadline = Date.now() + this.#warmup_ms;
     let deploy = state.deploy_block;
     if (deploy === null) {
-      deploy = await blockSearch(
-        this.#provider,
-        state.address,
-        "holder token",
-      );
-      if (state.stopped || this.#stopped) return;
-      state.deploy_block = deploy;
-      state.snapshot = {
-        ...state.snapshot,
-        from_block: deploy,
-        deploy_block: deploy,
-        head_block: head,
+      this.publish_progress(state, {
         status: "indexing",
+        phase: "resolving_deploy",
         partial: true,
         stale: false,
-      };
+        from_block: null,
+        deploy_block: null,
+        indexed_to: null,
+        head_block: head,
+        holders: null,
+        holder_count: null,
+        total_supplied: null,
+        last_error: null,
+      });
+      const started = Date.now();
+      try {
+        deploy = await with_deadline(
+          blockSearch(this.#provider, state.address, "holder token"),
+          deadline,
+          `${
+            warmup_message(
+              state.address,
+              this.#warmup_ms,
+              "resolving deploy block",
+            )
+          }; retry the request`,
+        );
+      } catch (e) {
+        if (state.stopped || this.#stopped) return;
+        throw e;
+      }
+      if (state.stopped || this.#stopped) return;
+      state.deploy_block = deploy;
+      this.#logger(
+        `holder index (chain ${this.#chain_id}) ${state.address} deploy block resolved: ${deploy} in ${
+          Date.now() - started
+        }ms`,
+      );
+      this.publish_progress(state, {
+        status: "indexing",
+        phase: "scanning",
+        partial: true,
+        stale: false,
+        from_block: deploy,
+        deploy_block: deploy,
+        indexed_to: null,
+        head_block: head,
+        holders: null,
+        holder_count: null,
+        total_supplied: null,
+        last_error: null,
+      });
     }
     const start = state.cursor ?? deploy;
     if (start <= head) {
+      this.publish_progress(state, {
+        status: "indexing",
+        phase: "scanning",
+        partial: true,
+        stale: false,
+        from_block: deploy,
+        deploy_block: deploy,
+        indexed_to: state.snapshot.indexed_to,
+        head_block: head,
+        holders: null,
+        last_error: null,
+      });
       const cutoff = head - HOLDER_INDEX_REORG_OVERLAP + 1;
       await this.scan_range(state, start, head, (events, end) => {
         for (const event of events) {
@@ -498,14 +579,32 @@ export class HolderIndex {
         }
         state.cursor = end + 1;
         this.publish_indexing(state, head, end);
-      });
+      }, deadline);
     }
     if (
       state.stopped || this.#stopped || this.paused_for(state)
     ) return;
+    if ((state.cursor ?? deploy) <= head && Date.now() >= deadline) {
+      throw new McpError(
+        "timeout",
+        `${
+          warmup_message(state.address, this.#warmup_ms, "scanning blocks")
+        }; retry the request to resume from block ${state.cursor ?? deploy}`,
+      );
+    }
+    this.publish_progress(state, {
+      phase: "verifying",
+      head_block: head,
+    });
     this.retain_recent(state, head);
     const holders = sorted_holders(state.balances);
-    const supply = await this.read_total_supply(state.address, head);
+    const supply = await with_deadline(
+      this.read_total_supply(state.address, head),
+      deadline,
+      `${
+        warmup_message(state.address, this.#warmup_ms, "reading total supply")
+      }; retry the request`,
+    );
     if (state.stopped || this.#stopped) return;
     const total = sum_holdings(holders);
     if (total !== supply) {
@@ -520,6 +619,7 @@ export class HolderIndex {
     state.snapshot = {
       address: state.address,
       status: "ready",
+      phase: "ready",
       partial: false,
       stale: false,
       from_block: deploy,
@@ -568,6 +668,7 @@ export class HolderIndex {
       const at = new Date(this.#now()).toISOString();
       state.snapshot = {
         ...state.snapshot,
+        phase: "stale",
         stale: true,
         partial: true,
         last_error: {
@@ -590,6 +691,7 @@ export class HolderIndex {
     state.snapshot = {
       address: state.address,
       status: "ready",
+      phase: "ready",
       partial: false,
       stale: false,
       from_block: deploy,
@@ -620,6 +722,7 @@ export class HolderIndex {
       ...state.snapshot,
       address: state.address,
       status: "indexing",
+      phase: "scanning",
       partial: true,
       stale: false,
       from_block: state.deploy_block,
@@ -648,6 +751,7 @@ export class HolderIndex {
     state.snapshot = {
       ...state.snapshot,
       status: "error",
+      phase: "error",
       partial: true,
       stale: false,
       indexed_to: head,
@@ -670,6 +774,7 @@ export class HolderIndex {
     from: number,
     to: number,
     on_chunk: (events: TransferEvent[], scanned_to: number) => void,
+    deadline?: number,
   ): Promise<void> {
     let chunk_blocks = state.chunk_blocks;
     await scan_range<TransferEvent>({
@@ -677,12 +782,27 @@ export class HolderIndex {
       to,
       chunk_blocks,
       fetch: async (cursor, end) => {
-        const logs = await this.#provider.getLogs({
+        const logs_promise = this.#provider.getLogs({
           address: state.address,
           fromBlock: cursor,
           toBlock: end,
           topics: [TRANSFER_TOPIC],
         });
+        const logs = deadline === undefined
+          ? await logs_promise
+          : await with_deadline(
+            logs_promise,
+            deadline,
+            `${
+              warmup_message(
+                state.address,
+                this.#warmup_ms,
+                `scanning blocks from ${cursor}`,
+              )
+            }; retry the request to resume from block ${
+              state.cursor ?? cursor
+            }`,
+          );
         const events: TransferEvent[] = [];
         for (const log of logs) {
           const event = decode_transfer(log);
@@ -691,7 +811,8 @@ export class HolderIndex {
         return events;
       },
       should_stop: () =>
-        state.stopped || this.#stopped || this.paused_for(state),
+        state.stopped || this.#stopped || this.paused_for(state) ||
+        (deadline !== undefined && Date.now() >= deadline),
       on_shrink: (next) => {
         this.#logger(
           `holder index (chain ${this.#chain_id}) log range too large for ${chunk_blocks} blocks; retrying with ${next}`,
@@ -731,8 +852,10 @@ export class HolderIndex {
     state.snapshot = {
       ...state.snapshot,
       status: state.snapshot.holders === null ? "error" : state.snapshot.status,
+      phase: state.snapshot.holders === null ? "error" : "stale",
       stale: true,
       partial: true,
+      updated_at: at,
       last_error: {
         reason: error_reason(error),
         message,
@@ -740,6 +863,37 @@ export class HolderIndex {
       },
     };
   }
+}
+
+function warmup_message(
+  address: string,
+  warmup_ms: number,
+  activity: string,
+): string {
+  return `holder index warm-up exceeded ${warmup_ms}ms while ${activity} for ${address}`;
+}
+
+function with_deadline<T>(
+  promise: Promise<T>,
+  deadline: number,
+  message: string,
+): Promise<T> {
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) {
+    return Promise.reject(new McpError("timeout", message));
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new McpError("timeout", message)),
+        Math.max(1, remaining),
+      );
+    }),
+  ]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer);
+  });
 }
 
 function add_target(

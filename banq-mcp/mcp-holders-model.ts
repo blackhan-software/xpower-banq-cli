@@ -10,6 +10,15 @@ const ZERO_ADDRESS_RE = /^0x0{40}$/i;
 
 export type HolderIndexStatus = "idle" | "indexing" | "ready" | "error";
 
+export type HolderIndexPhase =
+  | "queued"
+  | "resolving_deploy"
+  | "scanning"
+  | "verifying"
+  | "ready"
+  | "stale"
+  | "error";
+
 export type HolderIndexFailure = {
   reason: string;
   message: string;
@@ -19,6 +28,7 @@ export type HolderIndexFailure = {
 export type HolderIndexSnapshot = {
   address: string;
   status: HolderIndexStatus;
+  phase: HolderIndexPhase | null;
   partial: boolean;
   stale: boolean;
   from_block: number | null;
@@ -47,6 +57,7 @@ export function empty_snapshot(
   return {
     address,
     status,
+    phase: null,
     partial: true,
     stale: false,
     from_block: null,

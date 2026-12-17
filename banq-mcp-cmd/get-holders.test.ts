@@ -1,5 +1,6 @@
 // deno-lint-ignore-file no-explicit-any require-await
 import { assert, assertEquals } from "@std/assert";
+import type { ethers } from "ethers";
 
 import { call_tool, with_client } from "../test/mcp/client.ts";
 import {
@@ -684,5 +685,124 @@ Deno.test("mcp get_holders: rejects wrapper asset mismatch", async () => {
     },
     handlers,
     { ...TOOL_OPTIONS, routescan_fetch: fetch_stub },
+  );
+});
+
+class GatedDeployHolderProvider extends HolderTestProvider {
+  readonly hit: Promise<void>;
+  readonly release: () => void;
+  readonly #gate: Promise<void>;
+  readonly #mark_hit: () => void;
+  readonly #address: string;
+  #first = true;
+
+  constructor(
+    handlers = fixture_handlers(),
+    head = 100,
+    deploy_block = 10,
+    gated_address = addr(S_POS_A),
+  ) {
+    super(handlers, head, deploy_block);
+    this.#address = gated_address.toLowerCase();
+    let release = () => {};
+    this.#gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    this.release = release;
+    let mark_hit = () => {};
+    this.hit = new Promise<void>((resolve) => {
+      mark_hit = resolve;
+    });
+    this.#mark_hit = mark_hit;
+  }
+
+  override async getCode(
+    address: string,
+    blockTag?: ethers.BlockTag,
+  ): Promise<string> {
+    if (this.#first && address.toLowerCase() === this.#address) {
+      this.#first = false;
+      this.#mark_hit();
+      await this.#gate;
+    }
+    return await super.getCode(address, blockTag);
+  }
+}
+
+Deno.test("mcp get_holders: source rpc exposes deploy progress and retryable warm-up timeout", async () => {
+  const handlers = fixture_handlers();
+  const provider = new GatedDeployHolderProvider(handlers, 100, 10);
+  provider.logs = [
+    transfer_log({
+      address: addr(S_POS_A),
+      to: addr(0x5001n),
+      value: 1_000n * WAD,
+      block: 20,
+    }),
+  ];
+  await with_client(
+    async (client, ctx) => {
+      try {
+        const initial = await call_tool(client, "get_holders", {
+          pool: "P000",
+          token: "APOW",
+          mode: "supply",
+          source: "rpc",
+        });
+        assertEquals(initial.status, "indexing");
+        assertEquals(initial.holders, null);
+        await provider.hit;
+        await wait_for(() =>
+          ctx.holders_index.snapshot(addr(S_POS_A)).phase ===
+            "resolving_deploy"
+        );
+        const progress = await call_tool(client, "get_holders", {
+          pool: "P000",
+          token: "APOW",
+          mode: "supply",
+          source: "rpc",
+        });
+        assertEquals(progress.status, "indexing");
+        assertEquals(progress.phase, "resolving_deploy");
+        assertEquals(progress.partial, true);
+        assertEquals(progress.holders, null);
+        assertEquals(progress.scan.phase, "resolving_deploy");
+        assertEquals(progress.scan.head_block, 100);
+        assertEquals(progress.scan.deploy_block, null);
+        assert(progress.retry_after_ms > 0);
+
+        await wait_for(() =>
+          ctx.holders_index.snapshot(addr(S_POS_A)).status === "error"
+        );
+        const failed = await call_tool(client, "get_holders", {
+          pool: "P000",
+          token: "APOW",
+          mode: "supply",
+          source: "rpc",
+        });
+        assertEquals(failed.status, "error");
+        assertEquals(failed.phase, "error");
+        assertEquals(failed.reason, "timeout");
+        assertEquals(failed.last_error.reason, "timeout");
+        assertEquals(failed.holders, null);
+        assertEquals(failed.scan.phase, "error");
+        assertEquals(failed.scan.head_block, 100);
+        assertEquals(failed.scan.deploy_block, null);
+        assert(failed.retry_after_ms > 0);
+        assert(String(failed.last_error.message).includes("retry"));
+      } finally {
+        provider.release();
+      }
+    },
+    handlers,
+    {
+      ...TOOL_OPTIONS,
+      routescan_fetch: async () => new Response("", { status: 429 }),
+      provider,
+      holders_index_warmup_ms: 250,
+      holders_index_now: () => NOW,
+      holders_index_refresh_ms: 180_000,
+      holders_index_idle_ms: 600_000,
+    },
   );
 });
