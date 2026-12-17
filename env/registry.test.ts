@@ -9,6 +9,8 @@ import {
   symbolOf,
 } from "./registry.ts";
 import { set_registry_reverse } from "./registry-reverse.ts";
+import { env_from_record } from "./env-source.ts";
+import { address_by, prefix_by } from "./find-by.ts";
 
 const IFACE = new ethers.Interface([
   "function tokens() view returns (address[])",
@@ -215,18 +217,61 @@ Deno.test(
   },
 );
 
-Deno.test("registry: memoizes by (chainId, run)", ENV_OPTS, async () => {
+Deno.test(
+  "registry: memoizes by provider, chainId, run and env",
+  ENV_OPTS,
+  async () => {
+    const cfg = default_cfg();
+    const provider = setup(cfg);
+    try {
+      const first = await discover(provider, "v11a");
+      const again = await discover(provider, "v11a");
+      assertEquals(again, first);
+      const other_provider = await discover(new MockProvider(cfg), "v11a");
+      assertEquals(other_provider === first, false);
+      const other_run = await discover(provider, "v11b");
+      assertEquals(other_run === first, false);
+    } finally {
+      teardown(cfg);
+    }
+  },
+);
+
+Deno.test("registry: injected env source avoids Deno.env mutation", async () => {
   const cfg = default_cfg();
-  const provider = setup(cfg);
-  try {
-    const first = await discover(provider, "v11a");
-    const second = await discover(new MockProvider(cfg), "v11a");
-    assertEquals(second, first);
-    const other_run = await discover(new MockProvider(cfg), "v11b");
-    assertEquals(other_run === first, false);
-  } finally {
-    teardown(cfg);
-  }
+  const pool = cfg.pools[0];
+  const caps = random();
+  const env = env_from_record({
+    P000_ADDRESS_v11a: pool.address,
+    CAPS_ADDRESS_v11a: caps,
+  });
+  const provider = new MockProvider(cfg);
+  const reg = await discover(provider, "v11a", { env });
+  assertEquals(reg.pools.get("P000"), BigInt(pool.address));
+  assertEquals(reg.oracles.get("T000"), BigInt(pool.oracle));
+  assertEquals(reg.tokens.get("APOW"), BigInt(pool.tokens[1]));
+  assertEquals(reg.caps, BigInt(caps));
+  assertEquals(reg.byAddress.get(reg.caps), "CAPS");
+
+  // Same provider/run, different env snapshot => separate registry entry.
+  const env2 = env_from_record({
+    P000_ADDRESS_v11a: pool.address,
+    CAPS_ADDRESS_v11a: random(),
+  });
+  const reg2 = await discover(provider, "v11a", { env: env2 });
+  assertEquals(reg2 === reg, false);
+  assertEquals(reg2.caps === reg.caps, false);
+});
+
+Deno.test("registry: find-by accepts injected env source", () => {
+  const addr = "0x0000000000000000000000000000000000000001";
+  const env = env_from_record({
+    P000_ADDRESS_v11c: addr,
+    BOSS_ADDRESS: "0x0000000000000000000000000000000000000002",
+  });
+  assertEquals(address_by("P000", "v11c", env), 1n);
+  assertEquals(address_by("P000", "v11a", env), undefined);
+  assertEquals(prefix_by(1n, env), "P000");
 });
 
 Deno.test(

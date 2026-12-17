@@ -9,6 +9,7 @@ import { addressOf } from "../function/address.ts";
 import { as_bigint } from "../function/as-bigint.ts";
 import { address_by } from "./find-by.ts";
 import { set_registry_reverse } from "./registry-reverse.ts";
+import { env_signature, type EnvSource, process_env } from "./env-source.ts";
 
 /**
  * On-chain discovery registry: maps CLI names to contract addresses for the
@@ -32,6 +33,31 @@ export type Registry = {
 
 const MEMO = new Map<string, Promise<Registry>>();
 
+/** Stable per-provider identity so separate providers/configs never share entries. */
+const PROVIDER_IDS = new WeakMap<object, number>();
+let next_provider_id = 1;
+function provider_id(provider: object): number {
+  let id = PROVIDER_IDS.get(provider);
+  if (id === undefined) {
+    id = next_provider_id++;
+    PROVIDER_IDS.set(provider, id);
+  }
+  return id;
+}
+
+function memo_key(
+  provider: object,
+  chain_id: bigint | number,
+  run: RunVersion,
+  names: string[] | undefined,
+  env: EnvSource,
+): string {
+  const scope = names === undefined ? "" : `:${[...names].sort().join(",")}`;
+  return `${provider_id(provider)}:${chain_id}:${run}:${scope}:${
+    env_signature(env)
+  }`;
+}
+
 /**
  * Discover and memoize the registry for a `(chainId, run)` pair.
  *
@@ -45,12 +71,14 @@ const MEMO = new Map<string, Promise<Registry>>();
 export function discover(
   provider: ethers.Provider,
   run: RunVersion,
+  options: { env?: EnvSource } = {},
 ): Promise<Registry> {
+  const env = options.env ?? process_env;
   return provider.getNetwork().then((network) => {
-    const key = `${network.chainId}:${run}`;
+    const key = memo_key(provider, network.chainId, run, undefined, env);
     let promise = MEMO.get(key);
     if (promise === undefined) {
-      promise = build(provider, run);
+      promise = build(provider, run, undefined, env);
       MEMO.set(key, promise);
     }
     return promise;
@@ -71,16 +99,18 @@ export function discover_pools(
   provider: ethers.Provider,
   run: RunVersion,
   names: string[],
+  options: { env?: EnvSource } = {},
 ): Promise<Registry> {
   const wanted = names.map((n) => n.toUpperCase());
   if (wanted.length === 0) {
     return Promise.reject(new ArgumentError("discover_pools: empty names"));
   }
+  const env = options.env ?? process_env;
   return provider.getNetwork().then((network) => {
-    const key = `${network.chainId}:${run}:${[...wanted].sort().join(",")}`;
+    const key = memo_key(provider, network.chainId, run, wanted, env);
     let promise = MEMO.get(key);
     if (promise === undefined) {
-      promise = build(provider, run, new Set(wanted));
+      promise = build(provider, run, new Set(wanted), env);
       MEMO.set(key, promise);
     }
     return promise;
@@ -96,7 +126,8 @@ export function discover_clear(): void {
 async function build(
   provider: ethers.Provider,
   run: RunVersion,
-  only?: ReadonlySet<string>,
+  only: ReadonlySet<string> | undefined,
+  env: EnvSource,
 ): Promise<Registry> {
   const tokens = new Map<string, bigint>();
   const byAddress = new Map<bigint, string>();
@@ -107,7 +138,7 @@ async function build(
   let resolved = 0;
   let first_error: unknown;
 
-  const caps_addr = address_by("CAPS", run);
+  const caps_addr = address_by("CAPS", run, env);
   if (caps_addr !== undefined) {
     caps = caps_addr;
     byAddress.set(caps_addr, "CAPS");
@@ -115,13 +146,13 @@ async function build(
   // per-pool CAPS overrides (e.g. `{POOL}_CAPS_ADDRESS_{run}`) for reverse
   // labeling — same "CAPS" display name as the shared default
   const pool_caps_rx = new RegExp(`^P\\d+_CAPS_ADDRESS_${run}$`);
-  for (const [key, value] of Object.entries(Deno.env.toObject())) {
+  for (const [key, value] of Object.entries(env.entries())) {
     if (!pool_caps_rx.test(key)) continue;
     const caps_override = as_bigint(value);
     if (caps_override !== undefined) byAddress.set(caps_override, "CAPS");
   }
   const pool_rx = new RegExp(`^P\\d+_ADDRESS_${run}$`);
-  for (const [key, value] of Object.entries(Deno.env.toObject())) {
+  for (const [key, value] of Object.entries(env.entries())) {
     if (!pool_rx.test(key)) {
       continue;
     }
@@ -174,7 +205,7 @@ async function build(
     }
   }
   // fold in `.env.contacts` reverse-lookup labels
-  for (const [k, v] of Object.entries(Deno.env.toObject())) {
+  for (const [k, v] of Object.entries(env.entries())) {
     if (k.endsWith("_ADDRESS")) {
       const addr = as_bigint(v);
       if (addr !== undefined) {

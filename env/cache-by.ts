@@ -1,23 +1,32 @@
 import { as_bigint } from "../function/as-bigint.ts";
 import { registry_reverse } from "./registry-reverse.ts";
+import { type EnvSource, process_env } from "./env-source.ts";
 
-const CACHE: Map<bigint, string> = new Map();
+const CACHE: Map<EnvSource, [string, bigint][]> = new Map();
 /**
  * @returns a map of env-address to env-key for matching regex, merged with
  * the active discovery-registry reverse map (address -> name).
  */
-export function cache_by(regex: RegExp): ReadonlyMap<bigint, string> {
-  if (!CACHE.size) {
-    for (const [k, v] of Object.entries(Deno.env.toObject())) {
-      if (k.match(regex)) {
-        const addr = as_bigint(v);
-        if (addr !== undefined) {
-          CACHE.set(addr, k);
-        }
+export function cache_by(
+  regex: RegExp,
+  env: EnvSource = process_env,
+): ReadonlyMap<bigint, string> {
+  let entries = CACHE.get(env);
+  if (entries === undefined) {
+    entries = [];
+    for (const [key, value] of Object.entries(env.entries())) {
+      const addr = as_bigint(value);
+      if (addr !== undefined) {
+        entries.push([key, addr]);
       }
     }
+    CACHE.set(env, entries);
   }
-  const merged = new Map(CACHE);
+  const cached = new Map<bigint, string>();
+  for (const [key, addr] of entries) {
+    if (key.match(regex)) cached.set(addr, key);
+  }
+  const merged = new Map(cached);
   for (const [addr, name] of registry_reverse()) {
     merged.set(addr, name);
   }
