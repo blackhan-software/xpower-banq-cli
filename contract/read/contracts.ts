@@ -136,7 +136,11 @@ export async function param_of(
   return BigInt(await contract[name](id));
 }
 
-/** @returns fresh state across runs: v11a (`refreshed`) and v11b/v11c (`fresh`). */
+/**
+ * @returns the oracle contract's independent `fresh()` predicate across runs:
+ * v11a (`refreshed`) and v11b/v11c (`fresh`). Both `fresh` and `stale` can be
+ * false at the same time; they are not complements.
+ */
 export async function fresh_of(
   contract: ethers.Contract,
   run: RunVersion,
@@ -150,8 +154,8 @@ export async function fresh_of(
 }
 
 /**
- * @returns stale state across runs, or null when the run has no `stale()`
- * method (v11a)
+ * @returns the oracle contract's independent `stale()` predicate across runs,
+ * or null when the run has no `stale()` method (v11a).
  */
 export async function stale_of(
   contract: ethers.Contract,

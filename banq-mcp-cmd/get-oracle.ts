@@ -33,8 +33,14 @@ type Direction = {
   ask: Amount | null;
   mid: Amount | null;
   spread_bps: number | null;
+  /** Raw oracle contract `fresh()` predicate (v11a: `refreshed()`). */
   fresh: boolean | null;
+  /** Raw oracle contract `stale()` predicate; independent of `fresh`. */
   stale: boolean | null;
+  /** Feed age <= `oracle.limit_s`; separate from contract freshness. */
+  feed_fresh: boolean | null;
+  /** Feed age > `oracle.limit_s`; separate from contract staleness. */
+  feed_stale: boolean | null;
   feed: FeedInfo | null;
   oracle_vs_feed_pct: string | null;
   sample: OracleSample | null;
@@ -155,6 +161,15 @@ export async function get_oracle(
     : unknown_stale
     ? (directions.some((d) => d.stale === true) ? true : null)
     : directions.some((d) => d.stale === true);
+  const feed_known = directions.every((d) =>
+    d.feed_fresh !== null && d.feed_stale !== null
+  );
+  const feed_fresh = partial || !feed_known
+    ? null
+    : directions.every((d) => d.feed_fresh === true);
+  const feed_stale = partial || !feed_known
+    ? null
+    : directions.some((d) => d.feed_stale === true);
   const errors = failures.map((d) => ({
     source: d.source,
     target: d.target,
@@ -174,6 +189,8 @@ export async function get_oracle(
       oracle: meta,
       fresh,
       stale,
+      feed_fresh,
+      feed_stale,
       partial,
       errors,
       directions,
@@ -210,6 +227,8 @@ async function direction(
     spread_bps: null,
     fresh: null,
     stale: null,
+    feed_fresh: null,
+    feed_stale: null,
     feed: null,
     oracle_vs_feed_pct: null,
     sample: null,
@@ -260,6 +279,10 @@ async function direction(
       amount,
       target_decimals,
     );
+    if (base.feed.age_seconds !== null && limit_s !== null) {
+      base.feed_fresh = base.feed.age_seconds <= limit_s;
+      base.feed_stale = base.feed.age_seconds > limit_s;
+    }
     if (
       base.mid !== null && base.feed?.mid !== null &&
       base.feed?.mid !== undefined && BigInt(base.feed.mid.raw) > 0n

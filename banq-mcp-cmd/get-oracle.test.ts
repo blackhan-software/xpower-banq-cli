@@ -24,6 +24,8 @@ Deno.test("mcp: get_oracle reports both directions, feed quote, freshness and re
     assertEquals(data.oracle.refresh_difficulty_reason, null);
     assertEquals(data.fresh, true);
     assertEquals(data.stale, false);
+    assertEquals(data.feed_fresh, true);
+    assertEquals(data.feed_stale, false);
     assertEquals(data.directions.length, 2);
     const [forward] = data.directions;
     assertEquals(forward.source.symbol, "APOW");
@@ -47,6 +49,8 @@ Deno.test("mcp: get_oracle reports both directions, feed quote, freshness and re
     assertEquals(forward.sample.age_seconds, 3600);
     assertEquals(forward.sample.reason, null);
     assert(forward.sample.sampled_at !== null);
+    assertEquals(forward.feed_fresh, true);
+    assertEquals(forward.feed_stale, false);
     assertEquals(data.partial, false);
     assertEquals(data.errors.length, 0);
   });
@@ -81,6 +85,9 @@ Deno.test("mcp: get_oracle keeps partial results with a structured revert", asyn
     const data = result.structuredContent as Record<string, any>;
     assertEquals(data.partial, true);
     assertEquals(data.fresh, null);
+    assertEquals(data.stale, null);
+    assertEquals(data.feed_fresh, null);
+    assertEquals(data.feed_stale, null);
     assertEquals(data.errors.length, 1);
     assertEquals(data.errors[0].reason, "revert");
     assert(String(data.errors[0].error).includes("MissingQuote"));
@@ -118,6 +125,10 @@ Deno.test("mcp: get_oracle reports an unavailable feed timestamp with a reason",
     assertEquals(feed.address, addr(FEED));
     assertEquals(feed.updated_at, null);
     assertEquals(feed.reason, "timestamp_unavailable");
+    assertEquals(data.directions[0].feed_fresh, null);
+    assertEquals(data.directions[0].feed_stale, null);
+    assertEquals(data.feed_fresh, null);
+    assertEquals(data.feed_stale, null);
   }, handlers);
 });
 
@@ -203,5 +214,85 @@ Deno.test("mcp: get_oracle validates selector and token pairing in schema", asyn
       .map((item) => item.text ?? "")
       .join(" ");
     assert(pair_text.includes("pass both `source` and `target`"));
+  });
+});
+
+Deno.test("mcp: get_oracle separates contract predicates from feed age", async () => {
+  const handlers = fixture_handlers();
+  handlers.set(
+    `${addr(ORACLE).toLowerCase()}:fresh(address,address)`,
+    () => [false],
+  );
+  handlers.set(
+    `${addr(ORACLE).toLowerCase()}:stale(address,address)`,
+    (args) => [
+      ethers.getAddress(String(args[0])) === addr(TOKEN_A) &&
+      ethers.getAddress(String(args[1])) === addr(TOKEN_B),
+    ],
+  );
+  handlers.set(
+    `${addr(FEED).toLowerCase()}:getCumulative()`,
+    () => [1n, BigInt(Math.floor(Date.now() / 1000) - 26_758)],
+  );
+  await with_client(async (client) => {
+    const data = await call_tool(client, "get_oracle", { pool: "P000" });
+    assertEquals(data.fresh, false);
+    assertEquals(data.stale, true);
+    assertEquals(data.feed_fresh, false);
+    assertEquals(data.feed_stale, true);
+    assertEquals(data.partial, false);
+    const forward = data.directions.find((d: any) =>
+      d.source.symbol === "APOW" && d.target.symbol === "XPOW"
+    );
+    const reverse = data.directions.find((d: any) =>
+      d.source.symbol === "XPOW" && d.target.symbol === "APOW"
+    );
+    assertEquals(forward.fresh, false);
+    assertEquals(forward.stale, true);
+    assertEquals(reverse.fresh, false);
+    assertEquals(reverse.stale, false);
+    assert(forward.feed.age_seconds > data.oracle.limit_s);
+    assert(reverse.feed.age_seconds > data.oracle.limit_s);
+    assertEquals(forward.feed_fresh, false);
+    assertEquals(forward.feed_stale, true);
+    assertEquals(reverse.feed_fresh, false);
+    assertEquals(reverse.feed_stale, true);
+  }, handlers);
+});
+
+Deno.test("mcp: get_oracle aggregates all-stale contract directions", async () => {
+  const handlers = fixture_handlers();
+  handlers.set(
+    `${addr(ORACLE).toLowerCase()}:fresh(address,address)`,
+    () => [false],
+  );
+  handlers.set(
+    `${addr(ORACLE).toLowerCase()}:stale(address,address)`,
+    () => [true],
+  );
+  await with_client(async (client) => {
+    const data = await call_tool(client, "get_oracle", { pool: "P000" });
+    assertEquals(data.fresh, false);
+    assertEquals(data.stale, true);
+    assertEquals(data.feed_fresh, true);
+    assertEquals(data.feed_stale, false);
+    for (const direction of data.directions) {
+      assertEquals(direction.fresh, false);
+      assertEquals(direction.stale, true);
+      assertEquals(direction.feed_fresh, true);
+      assertEquals(direction.feed_stale, false);
+    }
+  }, handlers);
+});
+
+Deno.test("mcp: get_oracle describes freshness semantics", async () => {
+  await with_client(async (client) => {
+    const { tools } = await client.listTools();
+    const tool = tools.find((item) => item.name === "get_oracle");
+    const description = String(tool?.description ?? "");
+    assert(description.includes("independent oracle contract predicates"));
+    assert(description.includes("fresh=false with stale=false"));
+    assert(description.includes("feed_fresh"));
+    assert(description.includes("diagnostic only"));
   });
 });

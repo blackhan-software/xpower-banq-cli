@@ -76,6 +76,34 @@ Deno.test("read contracts: factories and version shims", async () => {
   assertEquals(await stale_of(o, "v11a", addr(TOKEN_A), addr(TOKEN_B)), null);
 });
 
+Deno.test("read oracle: fresh and stale are independent predicates", async () => {
+  for (const fresh of [true, false]) {
+    for (const stale of [true, false]) {
+      const contract = {
+        fresh: () => Promise.resolve(fresh),
+        refreshed: () => Promise.resolve(fresh),
+        stale: () => Promise.resolve(stale),
+      } as unknown as Parameters<typeof fresh_of>[0];
+      assertEquals(
+        await fresh_of(contract, "v11c", addr(TOKEN_A), addr(TOKEN_B)),
+        fresh,
+      );
+      assertEquals(
+        await stale_of(contract, "v11c", addr(TOKEN_A), addr(TOKEN_B)),
+        stale,
+      );
+      assertEquals(
+        await fresh_of(contract, "v11a", addr(TOKEN_A), addr(TOKEN_B)),
+        fresh,
+      );
+      assertEquals(
+        await stale_of(contract, "v11a", addr(TOKEN_A), addr(TOKEN_B)),
+        null,
+      );
+    }
+  }
+});
+
 Deno.test("read wrapper: resolves metadata and user position", async () => {
   const { provider, pool } = fixturePool();
   const ref = await read_wrapper_ref(pool, TOKEN_A);

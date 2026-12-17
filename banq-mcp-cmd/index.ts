@@ -181,7 +181,9 @@ export function register_tools(server: McpServerType, ctx: McpContext): void {
   server.registerTool("get_oracle", {
     description:
       "Quotes, bid/ask, freshness, feed quote/timestamp and retwap sample status for a pool's oracle pair. " +
-      "Pass `pool` or `oracle`; `source` and `target` must be supplied together.",
+      "Pass `pool` or `oracle`; `source` and `target` must be supplied together. " +
+      "`fresh` and `stale` are independent oracle contract predicates per direction (top-level fresh requires every direction fresh; top-level stale is true if any direction is stale; partial results use null), so fresh=false with stale=false is a valid contract state. " +
+      "`feed_fresh`/`feed_stale` compare feed age_seconds with oracle.limit_s and do not alter contract flags; retwap sample age is diagnostic only.",
     inputSchema: ORACLE_INPUT,
     annotations: READ_ONLY,
   }, (
