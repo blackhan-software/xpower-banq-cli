@@ -67,6 +67,92 @@ Deno.test("mcp get_events: defaults to the last seven days newest first", async 
   );
 });
 
+Deno.test("mcp get_events: repeated default queries reuse the resolved range", async () => {
+  const provider = new EventTestProvider();
+  provider.logs = [supply(provider, 50), supply(provider, 60)];
+  await with_client(
+    async (client) => {
+      const first = await call_tool(client, "get_events", {
+        types: ["pool.supply"],
+      });
+      const first_calls = provider.block_calls;
+      assert(first_calls > 1);
+      const second = await call_tool(client, "get_events", {
+        types: ["pool.supply"],
+      });
+      assertEquals(second.range.from_block, first.range.from_block);
+      assertEquals(second.range.to_block, first.range.to_block);
+      assert(
+        provider.block_calls - first_calls <= 2,
+        `second default query read ${
+          provider.block_calls - first_calls
+        } blocks instead of reusing cached range`,
+      );
+    },
+    undefined,
+    { provider },
+  );
+});
+
+class SlowBlockProvider extends EventTestProvider {
+  readonly delay_ms: number;
+
+  constructor(delay_ms: number) {
+    super();
+    this.delay_ms = delay_ms;
+  }
+
+  override async getBlock(
+    blockTag: ethers.BlockTag,
+  ): Promise<ethers.Block | null> {
+    await new Promise((resolve) => setTimeout(resolve, this.delay_ms));
+    return await super.getBlock(blockTag);
+  }
+}
+
+Deno.test("mcp get_events: default range timeout is structured and retryable", async () => {
+  const provider = new SlowBlockProvider(100);
+  await with_client(
+    async (client) => {
+      const result = await client.callTool({
+        name: "get_events",
+        arguments: { types: ["pool.supply"] },
+      });
+      assert(result.isError);
+      const structured = result.structuredContent as any;
+      assertEquals(structured.reason, "timeout");
+      assert(structured.message.includes("default event range resolution"));
+      assert(structured.message.includes("retry"));
+      assert(!structured.message.includes("pass from_block/to_block"));
+    },
+    undefined,
+    {
+      provider,
+      events_range_resolution_ms: 10,
+      events_block_retry_attempts: 1,
+    },
+  );
+});
+
+Deno.test("mcp get_events: delayed block reads complete within range budget", async () => {
+  const provider = new SlowBlockProvider(10);
+  provider.logs = [supply(provider, 190), supply(provider, 195)];
+  await with_client(
+    async (client) => {
+      const data = await call_tool(client, "get_events", {
+        types: ["pool.supply"],
+      });
+      assertEquals(data.events.map((e: any) => e.block.number), [195, 190]);
+    },
+    undefined,
+    {
+      provider,
+      events_range_resolution_ms: 2_000,
+      events_block_retry_attempts: 1,
+    },
+  );
+});
+
 Deno.test("mcp get_events: explicit lower bound reaches older history", async () => {
   const provider = new EventTestProvider();
   provider.logs = [supply(provider, 10), supply(provider, 190)];

@@ -25,7 +25,6 @@ import type { McpContext, ToolOutput } from "./types.ts";
 
 const TOOL_TIMEOUT_MS = 20_000;
 const DISCOVERY_BUDGET_MS = 8_000;
-const RANGE_RESOLUTION_BUDGET_MS = 10_000;
 const ENRICH_RESERVE_MS = 4_000;
 const RFC3339 =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
@@ -301,10 +300,14 @@ export async function get_events(
         anchor = decoded.anchor;
         position = decoded.position;
       } else {
+        const default_lower = args.from === undefined &&
+          args.from_block === undefined;
         const created = await timeout_after(
           new_query(ctx, args),
-          RANGE_RESOLUTION_BUDGET_MS,
-          "time range resolution exceeded the event budget; pass from_block/to_block or narrow the time range",
+          ctx.events.range_resolution_ms,
+          default_lower
+            ? "default event range resolution timed out before scanning; retry the query"
+            : "time range resolution exceeded the event budget; narrow the time range or use explicit block bounds",
         );
         query = created.query;
         anchor = created.anchor;

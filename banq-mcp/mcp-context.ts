@@ -74,6 +74,7 @@ export type ContextOptions = {
   events_max_blocks?: number;
   events_deadline_ms?: number;
   events_request_timeout_ms?: number;
+  events_range_resolution_ms?: number;
   events_block_retry_attempts?: number;
   events_block_retry_ms?: number;
   events_now?: () => number;
@@ -121,6 +122,7 @@ export function context(options: ContextOptions): McpContext {
     max_blocks: options.events_max_blocks,
     deadline_ms: options.events_deadline_ms,
     request_timeout_ms: options.events_request_timeout_ms,
+    range_resolution_ms: options.events_range_resolution_ms,
     block_retry_attempts: options.events_block_retry_attempts,
     block_retry_ms: options.events_block_retry_ms,
     now: options.events_now,
@@ -214,6 +216,7 @@ export async function open_context(
     events_max_blocks?: number;
     events_deadline_ms?: number;
     events_request_timeout_ms?: number;
+    events_range_resolution_ms?: number;
     events_window_days?: number;
   },
 ): Promise<McpContext> {
@@ -249,6 +252,7 @@ export async function open_context(
       events_max_blocks: options.events_max_blocks,
       events_deadline_ms: options.events_deadline_ms,
       events_request_timeout_ms: options.events_request_timeout_ms,
+      events_range_resolution_ms: options.events_range_resolution_ms,
       events_window_days: options.events_window_days,
     });
     log(

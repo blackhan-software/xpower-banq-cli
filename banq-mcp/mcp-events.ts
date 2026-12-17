@@ -29,6 +29,7 @@ import {
 
 export const DEFAULT_EVENT_WINDOW_DAYS = 7;
 export const DEFAULT_EVENT_DEADLINE_MS = 10_000;
+export const DEFAULT_EVENT_RANGE_RESOLUTION_MS = 14_000;
 export const DEFAULT_EVENT_CHUNK_BLOCKS = 2_000;
 export const DEFAULT_EVENT_MAX_BLOCKS = 100_000;
 export const DEFAULT_EVENT_REQUEST_TIMEOUT_MS = 8_000;
@@ -85,6 +86,7 @@ export type EventSourceOptions = {
   max_blocks?: number;
   deadline_ms?: number;
   request_timeout_ms?: number;
+  range_resolution_ms?: number;
   block_retry_attempts?: number;
   block_retry_ms?: number;
   now?: () => number;
@@ -102,11 +104,14 @@ export class EventSource {
   readonly #max_blocks: number;
   readonly #deadline_ms: number;
   readonly #request_timeout_ms: number;
+  readonly #range_resolution_ms: number;
   readonly #block_retry_attempts: number;
   readonly #block_retry_ms: number;
   readonly #now: () => number;
   readonly #window_days: number;
   readonly #blocks = new Map<number, BlockInfo>();
+  readonly #blocks_inflight = new Map<number, Promise<BlockInfo>>();
+  readonly #default_ranges = new Map<string, number>();
   readonly #metadata = new Map<string, Promise<TokenMeta>>();
   readonly #assets = new Map<string, Promise<string>>();
   readonly #tokens = new Map<string, Promise<string[]>>();
@@ -124,6 +129,8 @@ export class EventSource {
     this.#deadline_ms = options.deadline_ms ?? DEFAULT_EVENT_DEADLINE_MS;
     this.#request_timeout_ms = options.request_timeout_ms ??
       DEFAULT_EVENT_REQUEST_TIMEOUT_MS;
+    this.#range_resolution_ms = options.range_resolution_ms ??
+      DEFAULT_EVENT_RANGE_RESOLUTION_MS;
     this.#chunk_tuner = new ChunkTuner({
       initial_blocks: this.#chunk_blocks,
       max_blocks: options.chunk_blocks_max,
@@ -164,6 +171,10 @@ export class EventSource {
     return this.#request_timeout_ms;
   }
 
+  get range_resolution_ms(): number {
+    return this.#range_resolution_ms;
+  }
+
   get now(): () => number {
     return this.#now;
   }
@@ -172,7 +183,22 @@ export class EventSource {
     if (!fresh) {
       const hit = this.#blocks.get(number);
       if (hit !== undefined) return hit;
+      const pending = this.#blocks_inflight.get(number);
+      if (pending !== undefined) return await pending;
+      const promise = this.#fetch_block(number);
+      this.#blocks_inflight.set(number, promise);
+      try {
+        return await promise;
+      } finally {
+        if (this.#blocks_inflight.get(number) === promise) {
+          this.#blocks_inflight.delete(number);
+        }
+      }
     }
+    return await this.#fetch_block(number);
+  }
+
+  async #fetch_block(number: number): Promise<BlockInfo> {
     let last_error: unknown;
     let last_was_null = false;
     for (let attempt = 0; attempt < this.#block_retry_attempts; attempt++) {
@@ -507,10 +533,22 @@ export class EventSource {
     let range_defaulted = false;
     if (input.from_ms === undefined && input.from_block === undefined) {
       range_defaulted = true;
-      lower = await this.#lower_bound(
-        anchor.timestamp - this.#window_days * 86_400,
-        anchor.number,
-      );
+      const range_key =
+        `${anchor.number}:${anchor.hash.toLowerCase()}:${this.#window_days}`;
+      const cached = this.#default_ranges.get(range_key);
+      if (cached !== undefined) {
+        lower = cached;
+      } else {
+        lower = await this.#lower_bound(
+          anchor.timestamp - this.#window_days * 86_400,
+          anchor.number,
+        );
+        this.#default_ranges.set(range_key, lower);
+        if (this.#default_ranges.size > 64) {
+          const oldest = this.#default_ranges.keys().next().value;
+          if (oldest !== undefined) this.#default_ranges.delete(oldest);
+        }
+      }
     }
     if (lower > anchor.number) {
       if (
