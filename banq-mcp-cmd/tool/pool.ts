@@ -2,6 +2,7 @@ import type { Registry } from "../../env/registry.ts";
 import { McpError } from "../../banq-mcp/mcp-errors.ts";
 import type { McpContext, PoolRef } from "../types.ts";
 import { pool_contract } from "./contracts.ts";
+import { AGGREGATE_CONCURRENCY, map_limit } from "./concurrency.ts";
 import { symbol_of, symbols_of } from "./token.ts";
 
 /**
@@ -83,25 +84,34 @@ export async function select_pool_tokens(
   pools: PoolRef[],
   token_arg?: string,
 ): Promise<{ pool: PoolRef; tokens: bigint[] }[]> {
-  const out: { pool: PoolRef; tokens: bigint[] }[] = [];
   const valid_symbols = new Set<string>();
-  for (const pool of pools) {
-    const POOL = pool_contract(ctx, pool.address);
-    const tokens = (await POOL.tokens() as string[]).map((t) => BigInt(t));
-    if (token_arg === undefined) {
-      out.push({ pool, tokens });
-      continue;
-    }
-    for (
-      const symbol of await Promise.all(tokens.map((t) => symbol_of(ctx, t)))
-    ) {
-      valid_symbols.add(symbol);
-    }
-    const token = await resolve_pool_token(ctx, tokens, token_arg).catch(
-      () => undefined,
-    );
-    if (token !== undefined) out.push({ pool, tokens: [token] });
-  }
+  const rows = await map_limit(
+    pools,
+    AGGREGATE_CONCURRENCY,
+    async (pool) => {
+      const POOL = pool_contract(ctx, pool.address);
+      const tokens = (await POOL.tokens() as string[]).map((t) => BigInt(t));
+      if (token_arg === undefined) {
+        return { pool, tokens, matched: true };
+      }
+      for (
+        const symbol of await Promise.all(tokens.map((t) => symbol_of(ctx, t)))
+      ) {
+        valid_symbols.add(symbol);
+      }
+      const token = await resolve_pool_token(ctx, tokens, token_arg).catch(
+        () => undefined,
+      );
+      return {
+        pool,
+        tokens: token === undefined ? [] : [token],
+        matched: token !== undefined,
+      };
+    },
+  );
+  const out = rows
+    .filter((row) => row.matched)
+    .map(({ pool, tokens }) => ({ pool, tokens }));
   if (token_arg !== undefined && out.length === 0) {
     throw new McpError(
       "invalid_argument",

@@ -43,16 +43,17 @@ export async function with_client(
   fn: (client: Client, ctx: McpContext) => Promise<void>,
   handlers: Map<string, Reply> = fixture_handlers(),
   options: Partial<
-    Omit<ContextOptions, "network" | "chain_id" | "run" | "registry">
+    Omit<ContextOptions, "network" | "chain_id" | "run">
   > = {},
 ): Promise<void> {
-  const { provider = new FixtureProvider(handlers), ...rest } = options;
+  const { provider = new FixtureProvider(handlers), registry, ...rest } =
+    options;
   const ctx = context({
     network: "testnet",
     chain_id: CHAIN_ID,
     run: RUN,
     provider,
-    registry: () => Promise.resolve(fixture_registry()),
+    registry: registry ?? (() => Promise.resolve(fixture_registry())),
     timeout_ms: 5_000,
     ...rest,
   });

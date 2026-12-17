@@ -4,12 +4,11 @@ import { read_wrapper_info } from "../contract/read/wrapper.ts";
 
 import { error_message, error_reason } from "../banq-mcp/mcp-errors.ts";
 import { amount_of, hex, sanitize } from "./tool/amounts.ts";
+import { AGGREGATE_CONCURRENCY, map_limit } from "./tool/concurrency.ts";
 import { pool_contract, vault_contract } from "./tool/contracts.ts";
 import { all_pools, resolve_pool, select_pool_tokens } from "./tool/pool.ts";
 import { decimals_of, symbol_of } from "./tool/token.ts";
 import type { Amount, McpContext, ToolOutput } from "./types.ts";
-
-const AGGREGATE_TIMEOUT_MS = 30_000;
 
 type VaultFeeInfo = {
   entry: Amount;
@@ -237,38 +236,42 @@ export async function get_vault(
   const block_number = await ctx.provider.getBlockNumber();
   const rows = await ctx.call(async () => {
     const selected = await select_pool_tokens(ctx, pools, args.token);
-    const out = [];
-    for (const { pool, tokens } of selected) {
-      const POOL = pool_contract(ctx, pool.address);
-      const token_rows = await Promise.all(
-        tokens.map(async (token) => {
-          const [symbol, decimals] = await Promise.all([
-            symbol_of(ctx, token),
-            decimals_of(ctx, token),
-          ]);
-          const [vault_result, wrapper_result] = await Promise.all([
-            vault_snapshot(ctx, POOL, token, decimals),
-            wrapper_snapshot(POOL, token, decimals),
-          ]);
-          return {
-            symbol,
-            address: hex(token),
-            decimals,
-            vault: vault_result.vault,
-            vault_reason: vault_result.reason,
-            wrapper: wrapper_result.wrapper,
-            wrapper_reason: wrapper_result.reason,
-          };
-        }),
-      );
-      out.push({
-        pool: pool.name,
-        address: hex(pool.address),
-        tokens: token_rows,
-      });
-    }
-    return out;
-  }, aggregate ? AGGREGATE_TIMEOUT_MS : undefined);
+    return await map_limit(
+      selected,
+      AGGREGATE_CONCURRENCY,
+      async ({ pool, tokens }) => {
+        const POOL = pool_contract(ctx, pool.address);
+        const token_rows = await map_limit(
+          tokens,
+          AGGREGATE_CONCURRENCY,
+          async (token) => {
+            const [symbol, decimals] = await Promise.all([
+              symbol_of(ctx, token),
+              decimals_of(ctx, token),
+            ]);
+            const [vault_result, wrapper_result] = await Promise.all([
+              vault_snapshot(ctx, POOL, token, decimals),
+              wrapper_snapshot(POOL, token, decimals),
+            ]);
+            return {
+              symbol,
+              address: hex(token),
+              decimals,
+              vault: vault_result.vault,
+              vault_reason: vault_result.reason,
+              wrapper: wrapper_result.wrapper,
+              wrapper_reason: wrapper_result.reason,
+            };
+          },
+        );
+        return {
+          pool: pool.name,
+          address: hex(pool.address),
+          tokens: token_rows,
+        };
+      },
+    );
+  }, aggregate ? ctx.aggregate_timeout_ms : undefined);
   const count = rows.reduce((n, p) => n + p.tokens.length, 0);
   const text =
     `Vaults for ${count} token(s) across ${rows.length} pool(s) at block ${block_number}`;

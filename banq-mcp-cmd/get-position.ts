@@ -2,13 +2,13 @@ import type { ethers } from "ethers";
 
 import { read_position_state } from "../contract/read/position.ts";
 import { read_wrapper_position } from "../contract/read/wrapper.ts";
+import { McpError } from "../banq-mcp/mcp-errors.ts";
 import { amount_of, hex, sanitize } from "./tool/amounts.ts";
+import { AGGREGATE_CONCURRENCY, map_limit } from "./tool/concurrency.ts";
 import { pool_contract } from "./tool/contracts.ts";
 import { all_pools, resolve_pool } from "./tool/pool.ts";
 import { decimals_of, symbol_of } from "./tool/token.ts";
 import type { Amount, McpContext, ToolOutput } from "./types.ts";
-
-const AGGREGATE_TIMEOUT_MS = 30_000;
 
 type Lock = {
   total: Amount;
@@ -71,15 +71,32 @@ async function position_row(
   pool: ethers.Contract,
   token: bigint,
   user: bigint,
+  track?: (stage: string) => () => void,
 ): Promise<PositionRow> {
   const now = BigInt(Math.floor(Date.now() / 1000));
-  const [symbol, decimals] = await Promise.all([
-    symbol_of(ctx, token),
-    decimals_of(ctx, token),
-  ]);
+  const end_metadata = track?.("token_metadata");
+  let symbol: string;
+  let decimals: number;
+  try {
+    [symbol, decimals] = await Promise.all([
+      symbol_of(ctx, token),
+      decimals_of(ctx, token),
+    ]);
+  } finally {
+    end_metadata?.();
+  }
+  const end_state = track?.("position_state");
+  const end_wrapper = track?.("wrapper");
   const [state, wrapped] = await Promise.all([
-    read_position_state(ctx.provider, pool, ctx.run, token, user, now),
-    wrapped_of(pool, token, user, decimals),
+    read_position_state(
+      ctx.provider,
+      pool,
+      ctx.run,
+      token,
+      user,
+      now,
+    ).finally(() => end_state?.()),
+    wrapped_of(pool, token, user, decimals).finally(() => end_wrapper?.()),
   ]);
   const lock_of = (lock: { total: bigint; depth: bigint; perma: bigint }) => ({
     total: amount_of(lock.total, decimals),
@@ -119,22 +136,60 @@ export async function get_position(
     : await all_pools(ctx);
   const aggregate = args.pool === undefined;
   const block_number = await ctx.provider.getBlockNumber();
-  const rows = await ctx.call(async () => {
-    const out = [];
-    for (const pool of pools) {
-      const POOL = pool_contract(ctx, pool.address);
-      const tokens = (await POOL.tokens() as string[]).map((t) => BigInt(t));
-      const positions = await Promise.all(
-        tokens.map((token) => position_row(ctx, POOL, token, user)),
+  const active = new Set<string>();
+  const completed = new Set<string>();
+  const begin = (label: string): () => void => {
+    active.add(label);
+    return () => active.delete(label);
+  };
+  let rows;
+  try {
+    rows = await ctx.call(
+      async () =>
+        await map_limit(pools, AGGREGATE_CONCURRENCY, async (pool) => {
+          const POOL = pool_contract(ctx, pool.address);
+          const end_tokens = begin(`${pool.name}:tokens`);
+          let tokens: bigint[];
+          try {
+            tokens = (await POOL.tokens() as string[]).map((t) => BigInt(t));
+          } finally {
+            end_tokens();
+          }
+          const positions = await map_limit(
+            tokens,
+            AGGREGATE_CONCURRENCY,
+            (token) =>
+              position_row(
+                ctx,
+                POOL,
+                token,
+                user,
+                (stage) => begin(`${pool.name}:${hex(token)}:${stage}`),
+              ),
+          );
+          completed.add(pool.name);
+          return {
+            pool: pool.name,
+            address: hex(pool.address),
+            tokens: positions,
+          };
+        }),
+      aggregate ? ctx.aggregate_timeout_ms : undefined,
+    );
+  } catch (e) {
+    if (
+      aggregate && e instanceof McpError && e.reason === "timeout"
+    ) {
+      const pending = [...active].sort().join(", ");
+      throw new McpError(
+        "timeout",
+        `get_position aggregate read exceeded ${ctx.aggregate_timeout_ms}ms after completing ${completed.size}/${pools.length} pool(s); active: ${
+          pending === "" ? "unknown" : pending
+        }`,
       );
-      out.push({
-        pool: pool.name,
-        address: hex(pool.address),
-        tokens: positions,
-      });
     }
-    return out;
-  }, aggregate ? AGGREGATE_TIMEOUT_MS : undefined);
+    throw e;
+  }
   const count = rows.reduce((n, p) => n + p.tokens.length, 0);
   const text =
     `${count} position(s) for ${account} across ${rows.length} pool(s) at block ${block_number}`;

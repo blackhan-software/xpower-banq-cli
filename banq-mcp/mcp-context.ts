@@ -13,6 +13,8 @@ import { type RoutescanFetch, RoutescanHolderList } from "./mcp-routescan.ts";
 
 /** Per-tool deadline. `list_roles` opts into a longer one. */
 export const DEFAULT_TIMEOUT_MS = 15_000;
+/** Deadline for aggregate reads that fan out over multiple pools. */
+export const DEFAULT_AGGREGATE_TIMEOUT_MS = 30_000;
 
 export type { Network };
 
@@ -30,6 +32,8 @@ export type McpContext = {
   registry: () => Promise<Registry>;
   /** Run a tool call with a deadline. */
   call: <T>(fn: () => Promise<T>, timeout_ms?: number) => Promise<T>;
+  /** Deadline used by aggregate tools that fan out across pools. */
+  aggregate_timeout_ms: number;
   /** Memoize a promise by key (cleared on rejection). */
   memo: <T>(key: string, fn: () => Promise<T>) => Promise<T>;
   /** Background ACMA role index; queries read its snapshot only. */
@@ -51,6 +55,7 @@ export type ContextOptions = {
   registry: () => Promise<Registry>;
   destroy?: () => void;
   timeout_ms?: number;
+  aggregate_timeout_ms?: number;
   roles_refresh_ms?: number;
   roles_chunk_blocks?: number;
   roles_provisional_window?: number;
@@ -88,6 +93,8 @@ export type ContextOptions = {
  */
 export function context(options: ContextOptions): McpContext {
   const timeout_ms = options.timeout_ms ?? DEFAULT_TIMEOUT_MS;
+  const aggregate_timeout_ms = options.aggregate_timeout_ms ??
+    DEFAULT_AGGREGATE_TIMEOUT_MS;
   const memos = new Map<string, Promise<unknown>>();
   const routescan = new RoutescanHolderList({
     network: options.network,
@@ -191,6 +198,7 @@ export function context(options: ContextOptions): McpContext {
     provider: options.provider,
     registry: options.registry,
     call,
+    aggregate_timeout_ms,
     memo,
     roles_index,
     routescan,

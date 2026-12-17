@@ -13,8 +13,6 @@ import { resolve_pool, resolve_pool_token } from "./tool/pool.ts";
 import { decimals_of, symbol_of } from "./tool/token.ts";
 import type { McpContext, ToolOutput } from "./types.ts";
 
-const AGGREGATE_TIMEOUT_MS = 30_000;
-
 /**
  * `get_pow_difficulty` — proof-of-work threshold plus the cached block hash.
  *
@@ -92,7 +90,7 @@ export async function get_pow_difficulty(
         };
       }),
     );
-  }, aggregate ? AGGREGATE_TIMEOUT_MS : undefined);
+  }, aggregate ? ctx.aggregate_timeout_ms : undefined);
   const text =
     `${args.mode} PoW difficulty in ${pool.name} for ${rows.length} token(s) at block ${block_number}`;
   return {
