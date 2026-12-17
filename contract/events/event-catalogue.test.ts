@@ -1,7 +1,7 @@
 import { assertEquals, assertNotEquals } from "@std/assert";
 import { ethers } from "ethers";
 
-import type { RunVersion } from "../../arg/types.ts";
+import type { RunVersion } from "../version.ts";
 import { pool_abi, position_abi, vault_abi } from "../abi/abis.ts";
 import {
   decode_event_log,

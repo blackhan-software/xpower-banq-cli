@@ -1,6 +1,6 @@
 import { ethers } from "ethers";
 
-import type { RunVersion } from "../../arg/types.ts";
+import type { RunVersion } from "../version.ts";
 import { fresh_of, param_of, stale_of } from "./contracts.ts";
 
 /** `retwap(address,address)` selector, for the key its `limited` window uses. */

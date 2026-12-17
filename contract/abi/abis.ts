@@ -1,4 +1,4 @@
-import type { RunVersion } from "../../arg/types.ts";
+import type { RunVersion } from "../version.ts";
 
 import ACMA_v11a from "./version/acma-abi.v11a.json" with { type: "json" };
 import ACMA_v11b from "./version/acma-abi.v11b.json" with { type: "json" };

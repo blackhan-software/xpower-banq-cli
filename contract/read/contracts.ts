@@ -1,6 +1,6 @@
 import { ethers } from "ethers";
 
-import type { RunVersion } from "../../arg/types.ts";
+import type { RunVersion } from "../version.ts";
 import { addressOf as x } from "../../function/address.ts";
 import TOKEN_ABI from "../abi/erc20-abi.json" with { type: "json" };
 import { oracle_abi, pool_abi, position_abi, vault_abi } from "../abi/abis.ts";

@@ -5,7 +5,7 @@ import type {
   EventDecodeOutcome,
   EventFamily,
 } from "./event-catalogue.ts";
-import { shrink_chunk } from "./log-scan.ts";
+import { shrink_chunk } from "../scan/log-scan.ts";
 
 export type ScanDirection = "asc" | "desc";
 

@@ -1,8 +1,8 @@
 import { ethers } from "ethers";
 import { acma_abi } from "../abi/abis.ts";
-import type { RunVersion } from "../../arg/types.ts";
+import type { RunVersion } from "../version.ts";
 import type { AcmaEvent, AcmaEventKind } from "./acma-types.ts";
-import { blockSearch } from "./block-search.ts";
+import { blockSearch } from "../scan/block-search.ts";
 
 const IFACES: Record<RunVersion, ethers.Interface> = {
   v11a: new ethers.Interface(acma_abi("v11a")),

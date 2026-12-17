@@ -1,6 +1,6 @@
 import type { ethers } from "ethers";
 
-import type { RunVersion } from "../../arg/types.ts";
+import type { RunVersion } from "../version.ts";
 import { addressOf as x } from "../../function/address.ts";
 import { pool_contract, position_contract } from "./contracts.ts";
 

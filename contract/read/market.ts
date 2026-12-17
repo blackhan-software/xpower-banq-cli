@@ -1,14 +1,10 @@
 import type { ethers } from "ethers";
 
 import { addressOf as x } from "../../function/address.ts";
-import {
-  borrow_rate_by,
-  type RateInfo,
-  supply_rate_by,
-} from "../tool/rates.ts";
-import type { Util } from "../tool/utils.ts";
+import { borrow_rate_by, type RateInfo, supply_rate_by } from "./rates.ts";
+import type { Util } from "./types.ts";
 import { position_contract, vault_contract } from "./contracts.ts";
-import type { RunVersion } from "../../arg/types.ts";
+import type { RunVersion } from "../version.ts";
 
 export type { RateInfo };
 
