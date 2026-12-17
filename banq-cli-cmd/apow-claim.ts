@@ -1,3 +1,4 @@
+import { revert_reason_of } from "../contract/revert-reason.ts";
 import { ethers, isCallException } from "ethers";
 import APOW_ABI from "../contract/abi/apow-abi.json" with { type: "json" };
 import MTY_ABI from "../contract/abi/mty-abi.json" with { type: "json" };
@@ -10,6 +11,7 @@ import { opt_timeout } from "../arg/opt-timeout.ts";
 import { opt_to } from "../arg/opt-to.ts";
 
 import { addressOf as x } from "../function/address.ts";
+import { require_provider } from "../function/provider.ts";
 import { assert } from "../function/assert.ts";
 import { wallet } from "../wallet/index.ts";
 import { discover, resolve_arg_token } from "../env/registry.ts";
@@ -39,7 +41,7 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
   }
   const { contract_run: run } = opt_contract_run(args);
   const { signer } = await wallet(args);
-  const reg = await discover(signer.provider!, run);
+  const reg = await discover(require_provider(signer), run);
   const { address: token, symbol } = resolve_arg_token(token_arg, reg);
   assert(token > 0, `invalid token: ${symbol}`);
   const tx_origin = BigInt(await signer.getAddress());
@@ -86,7 +88,7 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
     await tx?.wait(1, opt_timeout(args));
   } catch (e) {
     if (isCallException(e)) {
-      return [[symbol], [failure(e.reason ?? e.shortMessage)]];
+      return [[symbol], [failure(revert_reason_of(e))]];
     }
     throw e;
   }

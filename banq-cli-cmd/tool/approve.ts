@@ -1,3 +1,4 @@
+import { revert_reason_of } from "../../contract/revert-reason.ts";
 import { type ethers, isCallException, MaxUint256 } from "ethers";
 import type { GasOptions } from "../../arg/opt-gas.ts";
 import { type CommandFailure, failure } from "../types.ts";
@@ -21,7 +22,7 @@ export async function approve(
       await tx.wait(1);
     } catch (e) {
       if (isCallException(e)) {
-        return failure(e.reason ?? e.shortMessage);
+        return failure(revert_reason_of(e));
       }
       throw e;
     }

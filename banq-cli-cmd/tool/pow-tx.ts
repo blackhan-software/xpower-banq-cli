@@ -1,3 +1,4 @@
+import { revert_reason_of } from "../../contract/revert-reason.ts";
 import { AbiCoder, type ethers, id, isCallException } from "ethers";
 import { pow } from "../../pow/index.ts";
 import { type CommandFailure, failure } from "../types.ts";
@@ -39,7 +40,7 @@ export async function pow_send(opts: {
     });
   } catch (e) {
     if (isCallException(e)) {
-      return failure(e.reason ?? e.shortMessage);
+      return failure(revert_reason_of(e));
     }
     throw e;
   }

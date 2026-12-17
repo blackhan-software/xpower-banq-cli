@@ -15,6 +15,7 @@ import { opt_watch } from "../arg/opt-watch.ts";
 
 import type { BanqArgs } from "../banq-cli/cli-args.ts";
 import { addressOf as x } from "../function/address.ts";
+import { require_provider } from "../function/provider.ts";
 import { assert } from "../function/assert.ts";
 import { uuidv5 } from "../function/uuidv5.ts";
 import { wallet } from "../wallet/index.ts";
@@ -36,7 +37,7 @@ import { probeAmount } from "./tool/probe-amount.ts";
 import { quote_mru } from "./tool/quote-mru.ts";
 import { lhsQuote, rhsQuote } from "./tool/rel-delta.ts";
 import { relDelta } from "../function/rel-delta.ts";
-import { revertReason } from "../contract/revert-reason.ts";
+import { revert_reason_of } from "../contract/revert-reason.ts";
 
 /**
  * retwap $SOURCE_TOKEN $TARGET_TOKEN [--watch|--watch=<RANGE>] [--options]
@@ -86,7 +87,11 @@ async function execute_watch_all(
   }
   const { contract_run: run } = opt_contract_run(args);
   const { signer } = await wallet(args, true);
-  const reg = await discover_for_oracle(signer.provider!, run, oracle_arg);
+  const reg = await discover_for_oracle(
+    require_provider(signer),
+    run,
+    oracle_arg,
+  );
   const { address: source, symbol: source_symbol } = resolve_arg_token(
     source_arg,
     reg,
@@ -158,7 +163,11 @@ async function execute_watch_in(
   }
   const { contract_run: run } = opt_contract_run(args);
   const { signer } = await wallet(args, true);
-  const reg = await discover_for_oracle(signer.provider!, run, oracle_arg);
+  const reg = await discover_for_oracle(
+    require_provider(signer),
+    run,
+    oracle_arg,
+  );
   const { address: source, symbol: source_symbol } = resolve_arg_token(
     source_arg,
     reg,
@@ -220,7 +229,11 @@ async function execute_watch(
   }
   const { contract_run: run } = opt_contract_run(args);
   const { signer } = await wallet(args, true);
-  const reg = await discover_for_oracle(signer.provider!, run, oracle_arg);
+  const reg = await discover_for_oracle(
+    require_provider(signer),
+    run,
+    oracle_arg,
+  );
   const { address: source, symbol: source_symbol } = resolve_arg_token(
     source_arg,
     reg,
@@ -281,7 +294,11 @@ async function execute(
   }
   const { contract_run: run } = opt_contract_run(args);
   const { signer } = await wallet(args);
-  const reg = await discover_for_oracle(signer.provider!, run, oracle_arg);
+  const reg = await discover_for_oracle(
+    require_provider(signer),
+    run,
+    oracle_arg,
+  );
   const { address: source, symbol: source_symbol } = resolve_arg_token(
     source_arg,
     reg,
@@ -307,14 +324,14 @@ async function execute(
   if (lhs.length == 3 && ethers.isCallException(lhs[2])) {
     return [
       [source_symbol, target_symbol],
-      [failure(revertReason(lhs[2]))],
+      [failure(revert_reason_of(lhs[2]))],
     ];
   }
   const rhs = await rhsQuote(FEED, { amount });
   if (rhs.length == 3 && ethers.isCallException(rhs[2])) {
     return [
       [source_symbol, target_symbol],
-      [failure(revertReason(rhs[2]))],
+      [failure(revert_reason_of(rhs[2]))],
     ];
   }
   const rel_delta = relDelta(lhs, rhs);
@@ -338,7 +355,7 @@ async function execute(
       if (isCallException(e)) {
         return [
           [source_symbol, target_symbol],
-          [failure(revertReason(e))],
+          [failure(revert_reason_of(e))],
         ];
       }
       throw e;

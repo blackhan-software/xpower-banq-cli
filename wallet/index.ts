@@ -27,12 +27,12 @@ export function wallet<T extends boolean>(
 function extend(
   options: PKSignerOptions,
   with_pk?: boolean,
-) {
+): PKSignerOptions {
   if (!options.private_key && with_pk) {
     const key = new ethers.SigningKey(
       ethers.randomBytes(32),
     );
-    options.private_key = key.privateKey;
+    return { ...options, private_key: key.privateKey };
   }
-  return options;
+  return { ...options };
 }

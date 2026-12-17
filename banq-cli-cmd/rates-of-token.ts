@@ -1,3 +1,4 @@
+import { revert_reason_of } from "../contract/revert-reason.ts";
 import { type ethers, isCallException } from "ethers";
 
 import {
@@ -14,6 +15,7 @@ import { opt_pool } from "../arg/opt-pool.ts";
 
 import type { BanqArgs } from "../banq-cli/cli-args.ts";
 import { addressOf as x } from "../function/address.ts";
+import { require_provider } from "../function/provider.ts";
 import { wallet } from "../wallet/index.ts";
 import { discover, resolve_arg_token } from "../env/registry.ts";
 import { type CommandResult, DRY_RUN, failure } from "./types.ts";
@@ -63,7 +65,7 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
   }
   const { contract_run: run } = opt_contract_run(args);
   const { signer } = await wallet(args, true);
-  const reg = await discover(signer.provider!, run);
+  const reg = await discover(require_provider(signer), run);
   const { address: token, symbol } = resolve_arg_token(token_arg, reg);
   ///
   /// supply- and borrow-rate(s) of token
@@ -103,7 +105,7 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
     return [[symbol], rates.map((usbt) => JSON.stringify(usbt))];
   } catch (e) {
     if (isCallException(e)) {
-      return [[symbol], [failure(e.reason ?? e.shortMessage)]];
+      return [[symbol], [failure(revert_reason_of(e))]];
     }
     throw e;
   }

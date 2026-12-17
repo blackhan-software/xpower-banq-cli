@@ -1,3 +1,4 @@
+import { revert_reason_of } from "../contract/revert-reason.ts";
 import { type ethers, isAddress, isCallException } from "ethers";
 import {
   pool_contract,
@@ -12,6 +13,7 @@ import { opt_watch } from "../arg/opt-watch.ts";
 
 import type { BanqArgs } from "../banq-cli/cli-args.ts";
 import { addressOf as x } from "../function/address.ts";
+import { require_provider } from "../function/provider.ts";
 import { assert } from "../function/assert.ts";
 import { uuidv5 } from "../function/uuidv5.ts";
 import { wallet } from "../wallet/index.ts";
@@ -71,7 +73,7 @@ async function execute_watch_all(
   }
   const { contract_run: run } = opt_contract_run(args);
   const { signer } = await wallet(args, true);
-  const reg = await discover_pools(signer.provider!, run, [pool_name]);
+  const reg = await discover_pools(require_provider(signer), run, [pool_name]);
   const { address: token, symbol } = resolve_arg_token(token_arg, reg);
   ///
   /// track-position $TOKEN --watch=DLT@ALL
@@ -131,7 +133,7 @@ async function execute_watch_in(
   }
   const { contract_run: run } = opt_contract_run(args);
   const { signer } = await wallet(args, true);
-  const reg = await discover_pools(signer.provider!, run, [pool_name]);
+  const reg = await discover_pools(require_provider(signer), run, [pool_name]);
   const { address: token, symbol } = resolve_arg_token(token_arg, reg);
   ///
   /// track-position $TOKEN --watch=DLT or --watch=DLT@IDX
@@ -183,7 +185,7 @@ async function execute_watch(
   }
   const { contract_run: run } = opt_contract_run(args);
   const { signer } = await wallet(args, true);
-  const reg = await discover_pools(signer.provider!, run, [pool_name]);
+  const reg = await discover_pools(require_provider(signer), run, [pool_name]);
   const { address: token, symbol } = resolve_arg_token(token_arg, reg);
   ///
   /// track-position $TOKEN --watch
@@ -238,7 +240,7 @@ async function execute(
   /// track-position $TOKEN
   ///
   const { contract_run: run } = opt_contract_run(args);
-  const reg = await discover_pools(signer.provider!, run, [pool_name]);
+  const reg = await discover_pools(require_provider(signer), run, [pool_name]);
   const { address: token, symbol } = resolve_arg_token(token_arg, reg);
   const POOL = pool_contract(signer, run, x(pool));
   const error_args = [my(symbol, mode), false];
@@ -249,7 +251,7 @@ async function execute(
     assert(!POSITION.track); // no-op!
   } catch (e) {
     if (isCallException(e)) {
-      return [[my(symbol, mode)], [failure(e.reason ?? e.shortMessage)]];
+      return [[my(symbol, mode)], [failure(revert_reason_of(e))]];
     }
     throw e;
   }

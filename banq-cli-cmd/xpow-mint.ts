@@ -7,6 +7,7 @@ import { opt_contract_run } from "../arg/opt-contract-run.ts";
 import { opt_gas } from "../arg/opt-gas.ts";
 
 import { addressOf as x } from "../function/address.ts";
+import { require_provider } from "../function/provider.ts";
 import { assert } from "../function/assert.ts";
 import { zip } from "../function/zip.ts";
 import { wallet } from "../wallet/index.ts";
@@ -37,7 +38,7 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
   }
   const { signer } = await wallet(args);
   const { contract_run: run } = opt_contract_run(args);
-  const reg = await discover(signer.provider!, run);
+  const reg = await discover(require_provider(signer), run);
   const { address: token, symbol } = resolve_arg_token(token_arg, reg);
   assert(token > 0, `invalid token: ${symbol}`);
   while (true) {

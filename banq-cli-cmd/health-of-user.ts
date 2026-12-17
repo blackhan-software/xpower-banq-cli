@@ -1,3 +1,4 @@
+import { revert_reason_of } from "../contract/revert-reason.ts";
 import { Decimal } from "decimal.js";
 import { isCallException } from "ethers";
 
@@ -7,6 +8,7 @@ import { opt_digits } from "../arg/opt-digits.ts";
 import { opt_pool } from "../arg/opt-pool.ts";
 import type { BanqArgs } from "../banq-cli/cli-args.ts";
 import { addressOf as x } from "../function/address.ts";
+import { require_provider } from "../function/provider.ts";
 import { pool_contract, token_contract } from "../contract/read/contracts.ts";
 import {
   read_health,
@@ -36,7 +38,7 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
   /// user position(s) incl. health
   ///
   const POOL = pool_contract(signer, run, x(pool));
-  const provider = signer.provider!;
+  const provider = require_provider(signer);
   try {
     const [health, tokens] = await Promise.all([
       read_health(POOL, user),
@@ -80,7 +82,7 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
     return [[x(user)], [JSON.stringify(positions_map)]];
   } catch (e) {
     if (isCallException(e)) {
-      return [[x(user)], [failure(e.reason ?? e.shortMessage)]];
+      return [[x(user)], [failure(revert_reason_of(e))]];
     }
     throw e;
   }

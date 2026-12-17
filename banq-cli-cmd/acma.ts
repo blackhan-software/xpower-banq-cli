@@ -8,6 +8,7 @@ import type { BanqArgs } from "../banq-cli/cli-args.ts";
 import { discover } from "../env/registry.ts";
 import type { Spinner } from "../etc/cli-spinner.ts";
 import { addressOf as x } from "../function/address.ts";
+import { require_provider } from "../function/provider.ts";
 import { as_bigint } from "../function/as-bigint.ts";
 import { wallet } from "../wallet/index.ts";
 import { type CommandResult, DRY_RUN } from "./types.ts";
@@ -97,7 +98,7 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
   ///
   const { contract_run } = opt_contract_run(args);
   const { signer } = await wallet(args, true);
-  const provider = signer.provider!;
+  const provider = require_provider(signer);
   await discover(provider, contract_run); // populate reverse labels for display
   const acma_addr = await resolve_acma_address(args, provider);
   const network = await provider.getNetwork();

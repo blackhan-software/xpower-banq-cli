@@ -6,7 +6,11 @@ import TOKEN_ABI from "../contract/abi/erc20-abi.json" with {
   type: "json",
 };
 import { addressOf } from "../function/address.ts";
-import { as_bigint } from "../function/as-bigint.ts";
+import {
+  caps_override_addresses,
+  contact_address_labels,
+  pool_address_entries,
+} from "./registry-env.ts";
 import { address_by } from "./find-by.ts";
 import { set_registry_reverse } from "./registry-reverse.ts";
 import { env_signature, type EnvSource, process_env } from "./env-source.ts";
@@ -145,25 +149,17 @@ async function build(
   }
   // per-pool CAPS overrides (e.g. `{POOL}_CAPS_ADDRESS_{run}`) for reverse
   // labeling — same "CAPS" display name as the shared default
-  const pool_caps_rx = new RegExp(`^P\\d+_CAPS_ADDRESS_${run}$`);
-  for (const [key, value] of Object.entries(env.entries())) {
-    if (!pool_caps_rx.test(key)) continue;
-    const caps_override = as_bigint(value);
-    if (caps_override !== undefined) byAddress.set(caps_override, "CAPS");
+  const entries = env.entries();
+  for (const caps_override of caps_override_addresses(entries, run)) {
+    byAddress.set(caps_override, "CAPS");
   }
-  const pool_rx = new RegExp(`^P\\d+_ADDRESS_${run}$`);
-  for (const [key, value] of Object.entries(env.entries())) {
-    if (!pool_rx.test(key)) {
-      continue;
-    }
-    const name = key.slice(0, key.indexOf("_"));
-    if (only !== undefined && !only.has(name)) {
-      continue;
-    }
-    const pool_addr = as_bigint(value);
-    if (pool_addr === undefined) {
-      continue;
-    }
+  for (
+    const { name, address: pool_addr } of pool_address_entries(
+      entries,
+      run,
+      only,
+    )
+  ) {
     pools.set(name, pool_addr);
     byAddress.set(pool_addr, name);
     try {
@@ -205,13 +201,8 @@ async function build(
     }
   }
   // fold in `.env.contacts` reverse-lookup labels
-  for (const [k, v] of Object.entries(env.entries())) {
-    if (k.endsWith("_ADDRESS")) {
-      const addr = as_bigint(v);
-      if (addr !== undefined) {
-        byAddress.set(addr, k.slice(0, -"_ADDRESS".length));
-      }
-    }
+  for (const [addr, label] of contact_address_labels(entries)) {
+    byAddress.set(addr, label);
   }
   if (resolved === 0) {
     const cause = first_error === undefined

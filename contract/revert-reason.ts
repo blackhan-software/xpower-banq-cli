@@ -10,3 +10,15 @@ export function revertReason(e: CallExceptionError): string {
   }
   return e.reason ?? e.shortMessage;
 }
+
+/**
+ * @returns a non-empty revert message for user/CLI output, filtering out
+ * generic ethers placeholders such as bare `revert`.
+ */
+export function revert_reason_of(e: CallExceptionError): string {
+  const reason = revertReason(e)?.trim();
+  if (reason && reason !== "revert" && reason !== "CALL_EXCEPTION") {
+    return reason;
+  }
+  return "transaction failed";
+}

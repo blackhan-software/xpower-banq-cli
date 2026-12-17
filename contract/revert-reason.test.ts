@@ -1,6 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { makeError } from "ethers";
-import { revertReason } from "./revert-reason.ts";
+import { revert_reason_of, revertReason } from "./revert-reason.ts";
 
 function callException({
   reason,
@@ -50,4 +50,20 @@ Deno.test("revertReason: builtin error uses reason", () => {
 Deno.test("revertReason: no revert falls back to shortMessage", () => {
   const e = callException({ reason: null, revert: null });
   assertEquals(revertReason(e), e.shortMessage);
+});
+
+Deno.test("revert_reason_of: filters generic placeholders", () => {
+  const e = callException({ reason: null, revert: null });
+  assertEquals(revert_reason_of(e), "transaction failed");
+  const empty = callException({ reason: "   ", revert: null });
+  assertEquals(revert_reason_of(empty), "transaction failed");
+  const meaningful = callException({
+    reason: "insufficient balance",
+    revert: {
+      signature: "Error(string)",
+      name: "Error",
+      args: ["insufficient balance"],
+    },
+  });
+  assertEquals(revert_reason_of(meaningful), "insufficient balance");
 });

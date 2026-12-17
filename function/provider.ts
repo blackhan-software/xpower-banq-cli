@@ -1,5 +1,15 @@
 import type { ethers } from "ethers";
 
+export function require_provider(
+  signer: ethers.Signer,
+): ethers.Provider {
+  const provider = signer.provider;
+  if (provider === null || provider === undefined) {
+    throw new Error("signer has no provider");
+  }
+  return provider;
+}
+
 import { createProviderFromUrl, ProviderPool } from "./provider-pool.ts";
 
 export type ProviderRing = {

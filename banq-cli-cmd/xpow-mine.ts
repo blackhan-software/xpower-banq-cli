@@ -9,6 +9,7 @@ import { opt_pow_level } from "../arg/opt-pow-level.ts";
 import { opt_to } from "../arg/opt-to.ts";
 
 import { abbressOf as y, addressOf as x } from "../function/address.ts";
+import { require_provider } from "../function/provider.ts";
 import { assert } from "../function/assert.ts";
 import { hex } from "../function/hex.ts";
 import { sleep } from "../function/sleep.ts";
@@ -46,7 +47,7 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
   }
   const { signer } = await wallet(args);
   const { contract_run: run } = opt_contract_run(args);
-  const reg = await discover(signer.provider!, run);
+  const reg = await discover(require_provider(signer), run);
   const { address: token, symbol } = resolve_arg_token(token_arg, reg);
   assert(token > 0, `invalid token: ${symbol}`);
   const bito = to ? to : BigInt(await signer.getAddress());

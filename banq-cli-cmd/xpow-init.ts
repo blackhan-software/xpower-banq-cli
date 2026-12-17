@@ -8,6 +8,7 @@ import { opt_retry } from "../arg/opt-retry.ts";
 import { opt_timeout } from "../arg/opt-timeout.ts";
 
 import { addressOf as x } from "../function/address.ts";
+import { require_provider } from "../function/provider.ts";
 import { assert } from "../function/assert.ts";
 import { wallet } from "../wallet/index.ts";
 import { discover, resolve_arg_token } from "../env/registry.ts";
@@ -34,7 +35,7 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
   const { retry, retry_gas_factor } = opt_retry(args);
   const { signer } = await wallet(args);
   const { contract_run: run } = opt_contract_run(args);
-  const reg = await discover(signer.provider!, run);
+  const reg = await discover(require_provider(signer), run);
   const { address: token, symbol } = resolve_arg_token(token_arg, reg);
   assert(token > 0, `invalid token: ${symbol}`);
   const xpow = new ethers.Contract(
