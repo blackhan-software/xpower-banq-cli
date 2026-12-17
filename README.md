@@ -1,5 +1,5 @@
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/blackhan-software/xpower-banq-cli)
-[![CI Main](https://github.com/blackhan-software/xpower-banq-banq-cli/actions/workflows/ci-main.yml/badge.svg)](https://github.com/blackhan-software/xpower-banq-banq-cli/actions/workflows/ci-main.yml)
+[![CI Main](https://github.com/blackhan-software/xpower-banq-cli/actions/workflows/ci-main.yml/badge.svg)](https://github.com/blackhan-software/xpower-banq-cli/actions/workflows/ci-main.yml)
 
 # XPower Banq CLI: Lending & Borrowing
 
@@ -14,7 +14,7 @@
 ⚒️ Install dependencies: requires [deno] `v2.0.0` (or higher)
 
 ```sh
-deno run install
+deno install
 ```
 
 👷 Build the `banq` CLI: one binary for both networks, for Linux, macOS and Windows (64 bit)

@@ -45,5 +45,5 @@
   "exports": "./banq-cli/cli-main.ts",
   "name": "@blackhan/xpower-banq-cli",
   "minimumDependencyAge": "60",
-  "version": "1.0.0"
+  "version": "1.1.0"
 }
