@@ -1,70 +1,45 @@
 import type { BanqArgs } from "./cli-args.ts";
+import type { Command } from "./cli-types.ts";
+import { find_command } from "./cli-command-specs.ts";
+
+const HELP_HANDLERS: Partial<Record<Command, (args: BanqArgs) => void>> = {
+  supply: (a) => cmd_amount_token(a, "supply", "Supply tokens into pool. 💸"),
+  borrow: (a) => cmd_amount_token(a, "borrow", "Borrow tokens from pool. 💳"),
+  settle: (a) => cmd_amount_token(a, "settle", "Settle tokens into pool. 🤑"),
+  redeem: (a) => cmd_amount_token(a, "redeem", "Redeem tokens from pool. 💰"),
+  reindex: (a) => cmd_token_ri(a, "reindex", "Re-index token positions. 🎡"),
+  "track-position": (a) =>
+    cmd_token_tp(a, "track-position", "Track position balances. 📊"),
+  "cap-limit": (a) => cmd_cap_limit(a),
+  "rates-of": (a) =>
+    cmd_token_ro(a, "rates-of", "Interest rates of tokens. 📈"),
+  "health-of": (a) =>
+    cmd_address_ho(a, "health-of", "Health of user positions. 🏥"),
+  liquidate: (a) =>
+    cmd_address_li(a, "liquidate", "Liquidate victim's funds. 💦"),
+  refresh: (a) =>
+    cmd_token_token(a, "refresh", "Refresh pair's price feed. 💱"),
+  retwap: (a) => cmd_token_token(a, "retwap", "Re-TWAP pair's price feed. 🔃"),
+  "xpow-init": () => cmd_xpow_init(),
+  "xpow-mine": () => cmd_xpow_mine(),
+  "xpow-mint": () => cmd_xpow_mint(),
+  "apow-claim": () => cmd_apow_claim(),
+  "apow-claim-batch": () => cmd_apow_claim_batch(),
+  acma: (a) => cmd_acma(a),
+};
+
+/** Canonical command names with dedicated help pages. */
+export const HELP_TOPICS: readonly Command[] = Object.keys(
+  HELP_HANDLERS,
+) as Command[];
 
 export default function help(
   args: BanqArgs,
 ) {
-  if (args.rest.length > 0) {
-    if (args.rest[0] === "supply" || args.rest[0] === "su") {
-      return cmd_amount_token(args, "supply", "Supply tokens into pool. 💸");
-    }
-    if (args.rest[0] === "borrow" || args.rest[0] === "bo") {
-      return cmd_amount_token(args, "borrow", "Borrow tokens from pool. 💳");
-    }
-    if (args.rest[0] === "settle" || args.rest[0] === "se") {
-      return cmd_amount_token(args, "settle", "Settle tokens into pool. 🤑");
-    }
-    if (args.rest[0] === "redeem" || args.rest[0] === "re") {
-      return cmd_amount_token(args, "redeem", "Redeem tokens from pool. 💰");
-    }
-    if (args.rest[0] === "reindex" || args.rest[0] === "ri") {
-      return cmd_token_ri(args, "reindex", "Re-index token positions. 🎡");
-    }
-    if (args.rest[0] === "track-position" || args.rest[0] === "tp") {
-      return cmd_token_tp(
-        args,
-        "track-position",
-        "Track position balances. 📊",
-      );
-    }
-    if (
-      args.rest[0] === "cap-limit" || args.rest[0] === "cap" ||
-      args.rest[0] === "cl"
-    ) {
-      return cmd_cap_limit(args);
-    }
-    if (args.rest[0] === "rates-of" || args.rest[0] === "ro") {
-      return cmd_token_ro(args, "rates-of", "Interest rates of tokens. 📈");
-    }
-    if (args.rest[0] === "health-of" || args.rest[0] === "ho") {
-      return cmd_address_ho(args, "health-of", "Health of user positions. 🏥");
-    }
-    if (args.rest[0] === "liquidate" || args.rest[0] === "li") {
-      return cmd_address_li(args, "liquidate", "Liquidate victim's funds. 💦");
-    }
-    if (args.rest[0] === "refresh" || args.rest[0] === "rf") {
-      return cmd_token_token(args, "refresh", "Refresh pair's price feed. 💱");
-    }
-    if (args.rest[0] === "retwap" || args.rest[0] === "rt") {
-      return cmd_token_token(args, "retwap", "Re-TWAP pair's price feed. 🔃");
-    }
-    if (args.rest[0] === "xpow-init" || args.rest[0] === "xi") {
-      return cmd_xpow_init();
-    }
-    if (args.rest[0] === "xpow-mine" || args.rest[0] === "xm") {
-      return cmd_xpow_mine();
-    }
-    if (args.rest[0] === "xpow-mint" || args.rest[0] === "xt") {
-      return cmd_xpow_mint();
-    }
-    if (args.rest[0] === "apow-claim" || args.rest[0] === "ac") {
-      return cmd_apow_claim();
-    }
-    if (args.rest[0] === "apow-claim-batch" || args.rest[0] === "acb") {
-      return cmd_apow_claim_batch();
-    }
-    if (args.rest[0] === "acma") {
-      return cmd_acma(args);
-    }
+  if (args.rest.length > 0 && typeof args.rest[0] === "string") {
+    const spec = find_command(args.rest[0]);
+    const handler = spec && !spec.hidden ? HELP_HANDLERS[spec.name] : undefined;
+    if (handler) return handler(args);
   }
   cmd("Lend and borrow XPOW & APOW on 🔺valanche.");
 }

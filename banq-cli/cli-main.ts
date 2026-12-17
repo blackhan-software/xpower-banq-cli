@@ -7,7 +7,7 @@ import { Spinner } from "../etc/cli-spinner.ts";
 import pkg from "../package.json" with { type: "json" };
 import type { Command } from "./cli-types.ts";
 import { type BanqArgs, parse } from "./cli-args.ts";
-import { cli_banq } from "./cli-router.ts";
+import { cli_banq, command_tokens } from "./cli-router.ts";
 import {
   format_json_result,
   format_text_result,
@@ -20,50 +20,7 @@ if (import.meta.main) {
   const args = parse(Deno.args);
   if (args.list_commands) {
     if (args.rest.length === 0) {
-      console.log([
-        "supply",
-        "su",
-        "borrow",
-        "bo",
-        "settle",
-        "se",
-        "redeem",
-        "re",
-        "liquidate",
-        "li",
-        "refresh",
-        "rf",
-        "retwap",
-        "rt",
-        "reindex",
-        "ri",
-        "health-of",
-        "ho",
-        "rates-of",
-        "ro",
-      ].join(" "));
-      console.log([
-        "xpow-init",
-        "xi",
-        "xpow-mine",
-        "xm",
-        "xpow-mint",
-        "xt",
-      ].join(" "));
-      console.log([
-        "apow-claim-batch",
-        "acb",
-        "apow-claim",
-        "ac",
-      ].join(" "));
-      console.log([
-        "cap-limit",
-        "cap",
-        "cl",
-      ].join(" "));
-      console.log([
-        "acma",
-      ].join(" "));
+      console.log(command_tokens().join(" "));
     }
     Deno.exit(0);
   }

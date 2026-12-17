@@ -173,6 +173,24 @@ banq refresh XPOW APOW [--oracle=T000] [-Y|--broadcast] # permissioned?
 banq retwap XPOW APOW [--oracle=T000] [-Y|--broadcast] # permissioned!
 ```
 
+### Position Tracking & Caps
+
+📊 Track supplied/borrowed position balances in `pool=P000`
+
+```sh
+banq track-position APOW --mode=supply [--pool=P000] [--watch[=DLT]] [-Y|--broadcast]
+banq track-position XPOW --mode=borrow [--pool=P000] [--watch[=DLT]] [-Y|--broadcast]
+```
+
+🧢 Set or adjust supply/borrow caps
+
+```sh
+banq cap-limit APOW 1000 --mode=supply [--pool=P000] [--inc|--dec] [-Y|--broadcast]
+```
+
+> `pass` (`pa`) is an internal/pipe helper that echoes positional arguments; it is
+> intentionally hidden from command listings and completions.
+
 ### Interest Rates
 
 📈 Supply and borrow rate(s) of `XPOW`: in `pool=P000` at (±) index
