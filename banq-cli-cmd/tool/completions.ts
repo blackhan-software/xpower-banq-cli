@@ -15,8 +15,6 @@ const BROADCAST = [
   "-l",
   "--no-progress",
   "-P",
-  "--private-key",
-  "-k",
   "--provider-url",
   "-u",
 ];

@@ -150,3 +150,18 @@ export function parse(strings: string[]) {
   });
 }
 export type BanqArgs = ReturnType<typeof parse>;
+
+/**
+ * Security warning when a private key is supplied as a CLI argument.
+ *
+ * Preferred inputs are `PRIVATE_KEY` in the environment, the local config
+ * overlay, or a Ledger hardware wallet.
+ */
+export function private_key_warning(
+  args: Partial<Pick<BanqArgs, "private_key">>,
+): string | null {
+  if (typeof args.private_key !== "string" || args.private_key.length === 0) {
+    return null;
+  }
+  return "warning: --private-key is deprecated and exposes secrets via process listings; use PRIVATE_KEY in the environment/config or --ledger instead";
+}

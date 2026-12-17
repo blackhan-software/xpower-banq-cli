@@ -1,5 +1,5 @@
 import { assertEquals } from "@std/assert";
-import { parse } from "./cli-args.ts";
+import { parse, private_key_warning } from "./cli-args.ts";
 
 Deno.test("parse []", () => {
   const args = parse([]);
@@ -102,4 +102,15 @@ Deno.test("parse [-b 8]", () => {
   const args = parse(["-b", "8"]);
   assertEquals(args.batch_size, "8");
   assertEquals(args.rest, []);
+});
+
+Deno.test("private-key CLI args produce a deprecation warning", () => {
+  assertEquals(private_key_warning({}), null);
+  assertEquals(private_key_warning({ private_key: "" }), null);
+  const parsed = parse(["--private-key", "0x" + "11".repeat(32)]);
+  const warning = private_key_warning(parsed);
+  assertEquals(warning?.includes("deprecated"), true);
+  assertEquals(warning?.includes("PRIVATE_KEY"), true);
+  // Ensure the secret itself is never echoed in the warning.
+  assertEquals(warning?.includes("11".repeat(32)), false);
 });

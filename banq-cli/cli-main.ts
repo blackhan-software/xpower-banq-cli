@@ -6,7 +6,7 @@ import { apply_config_defaults } from "../cfg/runtime.ts";
 import { Spinner } from "../etc/cli-spinner.ts";
 import pkg from "../package.json" with { type: "json" };
 import type { Command } from "./cli-types.ts";
-import { type BanqArgs, parse } from "./cli-args.ts";
+import { type BanqArgs, parse, private_key_warning } from "./cli-args.ts";
 import { cli_banq, command_tokens } from "./cli-router.ts";
 import {
   format_json_result,
@@ -41,6 +41,10 @@ if (import.meta.main) {
   if (args.version) {
     console.log(`banq v${pkg.version}`);
     Deno.exit(0);
+  }
+  const pk_warning = private_key_warning(args);
+  if (pk_warning !== null) {
+    console.error(`banq: ${pk_warning}`);
   }
   if (args.help || args.rest.length === 0) {
     const help = await import("./cli-help.ts");

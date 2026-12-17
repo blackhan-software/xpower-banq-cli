@@ -321,8 +321,7 @@ function wallet_options() {
   );
   console.log(
     "  " + [
-      "-k|--private-key $PRIVATE_KEY:",
-      "\t\t\t🔑 Use account of private key",
+      "PRIVATE_KEY (env):\t🔑 Use account of private key (preferred)",
       "-H|--hd-path $HD_PATH: [default]",
       "\t\t\t👣 Ledger wallet's HD path",
       "-l|--ledger:\t\t🔐 Use Ledger wallet",

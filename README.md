@@ -83,7 +83,9 @@ export PRIVATE_KEY=0x... # required -- unless the Ledger HW is used
 
 > **Security:** Use a *space-prefixed* export to skip shell history,
 > like `> export PRIVATE_KEY=0x...`; never pass a private key as a
-> CLI argument — it is visible via `ps aux`!
+> CLI argument — it is visible via `ps aux`! The legacy `--private-key`/`-k`
+> argument is deprecated, hidden from help/completion, and prints a warning
+> when used; prefer `PRIVATE_KEY` env/config or `--ledger`.
 
 🏦 Invoke the `banq` command-line interface:
 
