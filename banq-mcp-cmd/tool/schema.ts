@@ -2,6 +2,7 @@ import type { CallToolResult } from "../../banq-mcp/mcp-sdk.ts";
 import { Decimal } from "decimal.js";
 import { z } from "zod";
 
+import { is_event_type } from "../../contract/events/event-catalogue.ts";
 import { error_message, error_reason } from "../../banq-mcp/mcp-errors.ts";
 
 /** A tool's machine result plus a human summary. */
@@ -42,6 +43,24 @@ export const AMOUNT = z.string().regex(
 
 /** Contract run; defaults to the configured run. */
 export const RUN = z.enum(["v11a", "v11b", "v11c"]);
+
+/** RFC 3339 timestamp with an explicit timezone. */
+export const TIMESTAMP = z.string().regex(
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/,
+  "expected an RFC 3339 timestamp with a timezone",
+);
+
+/** Non-negative integer block bound. */
+export const BLOCK_BOUND = z.number().int().min(0);
+
+/** Event ordering. */
+export const ORDER = z.enum(["asc", "desc"]);
+
+/** Known historical event type. */
+export const EVENT_TYPE = z.string().refine(
+  is_event_type,
+  "unknown event type (call list_event_types for valid names)",
+);
 
 /**
  * Recursively convert bigints and Decimals to strings so the SDK can serialize

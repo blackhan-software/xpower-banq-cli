@@ -6,7 +6,6 @@ import {
   event_definition,
   EVENT_TYPES,
   type EventDefinition,
-  is_event_type,
   topics_for,
 } from "../contract/events/event-catalogue.ts";
 import {
@@ -60,20 +59,6 @@ function parse_time(value: string, name: string): number {
   return parsed;
 }
 
-function block_bound(
-  value: number | undefined,
-  name: string,
-): number | undefined {
-  if (value === undefined) return undefined;
-  if (!Number.isInteger(value) || value < 0) {
-    throw new McpError(
-      "invalid_argument",
-      `${name} must be a non-negative integer`,
-    );
-  }
-  return value;
-}
-
 function address_arg(value: string, name: string): string {
   if (!ADDRESS.test(value)) {
     throw new McpError("invalid_argument", `${name} must be an EVM address`);
@@ -105,17 +90,7 @@ function normalize_types(value: string[] | undefined): string[] {
   if (value.length === 0) {
     throw new McpError("invalid_argument", "types must not be empty");
   }
-  const out: string[] = [];
-  for (const type of value) {
-    if (!is_event_type(type)) {
-      throw new McpError(
-        "invalid_argument",
-        `unknown event type: ${type} (call list_event_types for valid names)`,
-      );
-    }
-    if (!out.includes(type)) out.push(type);
-  }
-  return out;
+  return [...new Set(value)];
 }
 
 function query_has_other_args(args: GetEventsArgs): boolean {
@@ -132,26 +107,8 @@ async function new_query(
 > {
   const types = normalize_types(args.types);
   const limit = args.limit ?? 25;
-  if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
-    throw new McpError("invalid_argument", "limit must be between 1 and 100");
-  }
   const order = args.order ?? "desc";
-  if (order !== "asc" && order !== "desc") {
-    throw new McpError("invalid_argument", "order must be asc or desc");
-  }
-  if (args.run !== undefined && !["v11a", "v11b", "v11c"].includes(args.run)) {
-    throw new McpError("invalid_argument", "run must be v11a, v11b or v11c");
-  }
-  let pool: string | undefined;
-  if (args.pool !== undefined) {
-    if (!/^[Pp]\d{3}$/.test(args.pool)) {
-      throw new McpError(
-        "invalid_argument",
-        "pool must be a name such as P000",
-      );
-    }
-    pool = args.pool.toUpperCase();
-  }
+  const pool = args.pool?.toUpperCase();
   const token = args.token === undefined
     ? undefined
     : await token_arg(ctx, args.token);
@@ -162,8 +119,8 @@ async function new_query(
     ? undefined
     : parse_time(args.from, "from");
   const to_ms = args.to === undefined ? undefined : parse_time(args.to, "to");
-  const from_block = block_bound(args.from_block, "from_block");
-  const to_block = block_bound(args.to_block, "to_block");
+  const from_block = args.from_block;
+  const to_block = args.to_block;
 
   const range = await ctx.events.resolve_range({
     from_ms,

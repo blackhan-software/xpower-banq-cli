@@ -308,25 +308,47 @@ Deno.test("mcp: list_event_types describes the catalogue", async () => {
   });
 });
 
-Deno.test("mcp get_events: invalid arguments return structured reasons", async () => {
+Deno.test("mcp get_events: schema rejects invalid argument types", async () => {
+  await with_client(async (client) => {
+    const schema_cases: Record<string, unknown>[] = [
+      { pool: "XX" },
+      { user: "0x123" },
+      { limit: 0 },
+      { limit: 101 },
+      { order: "up" },
+      { run: "v9" },
+      { types: ["pool.nope"] },
+      { from: "not-a-timestamp" },
+      { from_block: -1 },
+    ];
+    for (const args of schema_cases) {
+      const result = await client.callTool({
+        name: "get_events",
+        arguments: args,
+      });
+      assert(result.isError, JSON.stringify(args));
+      const text = (result.content as Array<{ text?: string }>)
+        .map((item) => item.text ?? "")
+        .join(" ");
+      assert(
+        text.includes("Input validation error"),
+        `${JSON.stringify(args)}: ${text}`,
+      );
+    }
+  });
+});
+
+Deno.test("mcp get_events: semantic errors return structured reasons", async () => {
   await with_client(async (client) => {
     const cases: Array<[Record<string, unknown>, string]> = [
       [{ types: [] }, "invalid_argument"],
-      [{ pool: "XX" }, "invalid_argument"],
-      [{ user: "0x123" }, "invalid_argument"],
-      [{ limit: 0 }, "invalid_argument"],
-      [{ limit: 101 }, "invalid_argument"],
-      [{ order: "up" }, "invalid_argument"],
-      [{ run: "v9" }, "invalid_argument"],
-      [{ types: ["pool.nope"] }, "invalid_argument"],
-      [{ from: "not-a-timestamp" }, "invalid_argument"],
-      [{ from_block: -1 }, "invalid_argument"],
+      [{ token: "NOPE" }, "invalid_argument"],
       [{ cursor: "nope" }, "invalid_cursor"],
     ];
     for (const [args, reason] of cases) {
       const result = await client.callTool({
         name: "get_events",
-        arguments: args as Record<string, unknown>,
+        arguments: args,
       });
       assert(result.isError, JSON.stringify(args));
       assertEquals(
@@ -335,6 +357,29 @@ Deno.test("mcp get_events: invalid arguments return structured reasons", async (
         JSON.stringify(args),
       );
     }
+  });
+});
+
+Deno.test("mcp get_events: advertises strict input schema", async () => {
+  await with_client(async (client) => {
+    const { tools } = await client.listTools();
+    const tool = tools.find((item) => item.name === "get_events");
+    assert(tool?.inputSchema);
+    const properties = tool.inputSchema.properties as Record<
+      string,
+      Record<string, unknown>
+    >;
+    assertEquals(properties.pool.pattern, "^[Pp]\\d{3}$");
+    assertEquals(
+      (properties.order as { enum?: string[] }).enum,
+      ["asc", "desc"],
+    );
+    assertEquals(
+      (properties.run as { enum?: string[] }).enum,
+      ["v11a", "v11b", "v11c"],
+    );
+    assertEquals(properties.limit.minimum, 1);
+    assertEquals(properties.limit.maximum, 100);
   });
 });
 
