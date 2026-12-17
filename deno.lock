@@ -7,9 +7,9 @@
     "jsr:@std/internal@^1.0.12": "1.0.12",
     "jsr:@std/yaml@^1.2.0": "1.2.0",
     "npm:@blackhan-software/wasm-miner@^1.0.15": "1.0.15",
-    "npm:@ledgerhq/hw-app-eth@^7.14.2": "7.14.2_react@19.3.1",
+    "npm:@ledgerhq/hw-app-eth@^7.15.0": "7.15.0_react@19.3.1",
     "npm:@ledgerhq/hw-transport-node-hid@^6.33.5": "6.33.5",
-    "npm:@modelcontextprotocol/sdk@1.32.2": "1.32.2_zod@4.6.7",
+    "npm:@modelcontextprotocol/sdk@1.32.3": "1.32.3_zod@4.6.7",
     "npm:decimal.js@^10.6.0": "10.6.0",
     "npm:ethers@^6.17.0": "6.17.0",
     "npm:zod@4.6.7": "4.6.7"
@@ -202,8 +202,8 @@
         "@ethersproject/strings"
       ]
     },
-    "@hono/node-server@2.1.11_hono@4.13.24": {
-      "integrity": "sha512-KzKz9vl4vvr1vgLHamj+g5uonbrj5NwAdO3yzOS6cd2HjALVeOgTgeZOyAzNxejbkfOOPIcvuf/Tg8l1pEFLog==",
+    "@hono/node-server@2.1.13_hono@4.13.27": {
+      "integrity": "sha512-/GunSCimhJKMmv3jREzs5qk1DlWxjETtyxlqsQBSEsG7LUUeVpD2VEwrDsCqU4jdedRodnhJpOHW/64iugnQiw==",
       "dependencies": [
         "hono"
       ]
@@ -243,8 +243,8 @@
         "axios"
       ]
     },
-    "@ledgerhq/hw-app-eth@7.14.2_react@19.3.1": {
-      "integrity": "sha512-fDEzEi2E6evdFqUfp5tS4WT+EYgs7IVY2MHIDVMFGtX+qFcOnB58u6ov7DU/TL6k92ZggE/O1so65EKqH2vvlA==",
+    "@ledgerhq/hw-app-eth@7.15.0_react@19.3.1": {
+      "integrity": "sha512-cMeArasGbg1bh6i+z6UySsmQy0GomlCgAN1o4GUvZG+Mo7BzFtdMruN08c1Hi+dCywVSThA/w+sTNHClwNpKDw==",
       "dependencies": [
         "@ethersproject/abi",
         "@ethersproject/rlp",
@@ -264,8 +264,8 @@
         "react"
       ]
     },
-    "@ledgerhq/hw-transport-mocker@6.36.0": {
-      "integrity": "sha512-6it3BgpTCYE/T5fMyKvCmgm8xP08N1KchtUmd9urTTj4NwRZh4hG95o7rOGrXj3Nim8d9qo0Rwh5Br1YITEsPg==",
+    "@ledgerhq/hw-transport-mocker@6.36.1": {
+      "integrity": "sha512-ff6NH8lgjUJP2raIZKT3li/CzahB+chu578FazJs3TARQfKYwabildPzSi0XbtnXC/n1X61jCnFZLUa8G46WGg==",
       "dependencies": [
         "@ledgerhq/hw-transport@6.35.6",
         "@ledgerhq/logs",
@@ -329,8 +329,8 @@
         "rxjs"
       ]
     },
-    "@modelcontextprotocol/sdk@1.32.2_zod@4.6.7": {
-      "integrity": "sha512-SWsVtH/0vULSQStoZ6xxH2K09Li8fXYTMC64ZeogCdpZ3XSi1eCPOByV1OpuJxuI3OcmHhosDWYyii07tpPsLw==",
+    "@modelcontextprotocol/sdk@1.32.3_zod@4.6.7": {
+      "integrity": "sha512-S6tReHTa9RR8WYYnofFPnLG4nqKWAQV6Oso4565HRMaPf0UwwMnfjM1SM+7wwVWhnleXTxuf0C1C6CAqUjE90w==",
       "dependencies": [
         "@hono/node-server",
         "ajv",
@@ -786,8 +786,8 @@
         "minimalistic-crypto-utils"
       ]
     },
-    "hono@4.13.24": {
-      "integrity": "sha512-p981GJXImXdtToFBi2P9SiopUeDDqGiFYj/J29F0bNw9QiiTS/pyU5MwA2VhJCOdg0BD9rCamVrxVSv23PxPeg=="
+    "hono@4.13.27": {
+      "integrity": "sha512-5C6wX4P3eIpQpE7bLNu5ED904q9OrKPP4DkXBlu/PAW20332ttTi/bbZF9j5PC60g7jkSxe6BOzkB6XLciq2mQ=="
     },
     "http-errors@2.0.1": {
       "integrity": "sha512-4FbRdAX+bSdmo4AUFuS0WNiPz8NgFt+r8ThgNWmlrjQjt1Q7ZR9+zTlce2859x4KSXrwIsaeTqDoKQmtP8pLmQ==",
@@ -1264,9 +1264,9 @@
     "packageJson": {
       "dependencies": [
         "npm:@blackhan-software/wasm-miner@^1.0.15",
-        "npm:@ledgerhq/hw-app-eth@^7.14.2",
+        "npm:@ledgerhq/hw-app-eth@^7.15.0",
         "npm:@ledgerhq/hw-transport-node-hid@^6.33.5",
-        "npm:@modelcontextprotocol/sdk@1.32.2",
+        "npm:@modelcontextprotocol/sdk@1.32.3",
         "npm:decimal.js@^10.6.0",
         "npm:ethers@^6.17.0",
         "npm:zod@4.6.7"

@@ -9,9 +9,9 @@
   },
   "dependencies": {
     "@blackhan-software/wasm-miner": "^1.0.15",
-    "@ledgerhq/hw-app-eth": "^7.14.2",
+    "@ledgerhq/hw-app-eth": "^7.15.0",
     "@ledgerhq/hw-transport-node-hid": "^6.33.5",
-    "@modelcontextprotocol/sdk": "1.32.2",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "decimal.js": "^10.6.0",
     "ethers": "^6.17.0",
     "zod": "4.6.7"
