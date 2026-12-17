@@ -310,19 +310,24 @@ export class ProviderPool {
  * Default provider constructor: WebSocket when the URL is `ws(s)://`,
  * otherwise HTTP JSON-RPC.
  */
+const PROVIDER_OPTIONS = { staticNetwork: true, cacheTimeout: -1 } as const;
+
 function defaultProviderFactory(url: string): PooledProvider {
   return /wss?:\/\//i.test(url)
-    ? new ethers.WebSocketProvider(url, undefined, { staticNetwork: true })
-    : new ethers.JsonRpcProvider(url, undefined, { staticNetwork: true });
+    ? new ethers.WebSocketProvider(url, undefined, PROVIDER_OPTIONS)
+    : new ethers.JsonRpcProvider(url, undefined, PROVIDER_OPTIONS);
 }
 
 /**
  * Convenience: create a single ethers provider (WebSocket or JSON-RPC) from a URL.
+ *
+ * Request caching is disabled so a transaction mined immediately before the
+ * next send does not reuse a stale cached `getTransactionCount` nonce.
  */
 export function createProviderFromUrl(url: string): ethers.JsonRpcApiProvider {
   return /wss?:\/\//i.test(url)
-    ? new ethers.WebSocketProvider(url, undefined, { staticNetwork: true })
-    : new ethers.JsonRpcProvider(url, undefined, { staticNetwork: true });
+    ? new ethers.WebSocketProvider(url, undefined, PROVIDER_OPTIONS)
+    : new ethers.JsonRpcProvider(url, undefined, PROVIDER_OPTIONS);
 }
 
 type ErrorInfo = {
