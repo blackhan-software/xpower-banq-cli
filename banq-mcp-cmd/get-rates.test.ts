@@ -6,6 +6,7 @@ import { call_tool, with_client } from "../test/mcp/client.ts";
 Deno.test("mcp: get_rates reports utilization", async () => {
   await with_client(async (client) => {
     const data = await call_tool(client, "get_rates", { pool: "P000" });
+    assertEquals(data.pools[0].tokens[0].used_supply.value, "1000.0");
     assertEquals(data.pools[0].tokens[0].utilization.value, "0.5");
     assert(typeof data.pools[0].tokens[1].rate.borrow === "string");
   });

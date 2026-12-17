@@ -259,7 +259,9 @@ export function fixture_handlers(): Map<string, Reply> {
     ] as const
   ) {
     add(vault, "util()", () => [WAD / 2n]);
-    add(vault, "totalAssets()", () => [1_000n * WAD]);
+    // Intentionally differs from supply position totalSupply (1,000) so
+    // market accounting tests catch using idle vault assets as used_supply.
+    add(vault, "totalAssets()", () => [600n * WAD]);
     add(vault, "asset()", () => [addr(asset)]);
     add(vault, "symbol()", token_reply(symbol));
     add(vault, "decimals()", () => [27n]);

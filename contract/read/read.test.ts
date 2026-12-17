@@ -164,6 +164,11 @@ Deno.test("read market: model, rates and caps", async () => {
   assertEquals(market.cap_borrow.limit, 500_000n * WAD);
   assertEquals(market.used_supply, 1_000n * WAD);
   assertEquals(market.used_borrow, 500n * WAD);
+  assertEquals(market.utilization, WAD / 2n);
+  assertEquals(
+    await position_contract(provider, RUN, addr(S_POS_A)).totalSupply(),
+    1_000n * WAD,
+  );
   assert(market.supply_rate.length > 0);
   assert(market.borrow_rate.length > 0);
 });

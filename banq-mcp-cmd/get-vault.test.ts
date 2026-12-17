@@ -25,7 +25,7 @@ Deno.test("mcp: get_vault reports vault accounting, fees, POL and wrapper", asyn
     assertEquals(token.vault.asset, addr(TOKEN_A));
     assertEquals(token.vault.share_symbol, "vAPOW");
     assertEquals(token.vault.share_decimals, 27);
-    assertEquals(token.vault.total_assets.value, "1000.0");
+    assertEquals(token.vault.total_assets.value, "600.0");
     assertEquals(token.vault.total_supply.value, "500.0");
     assertEquals(token.vault.util.value, "0.5");
     assertEquals(token.vault.fee.entry.value, "0.001");
