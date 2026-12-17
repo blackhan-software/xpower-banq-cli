@@ -3,7 +3,7 @@ import { ethers } from "ethers";
 
 import { opt_hd_path } from "../arg/opt-hd-path.ts";
 import { opt_provider_urls } from "../arg/opt-provider-url.ts";
-import { ProviderPool } from "./provider-pool.ts";
+import { ProviderPool } from "../function/provider-pool.ts";
 import { LedgerSigner } from "./hw-ledger-signer.ts";
 
 import type { SignerAccount } from "./types.ts";

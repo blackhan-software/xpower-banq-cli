@@ -61,7 +61,7 @@ Static addresses flatten to `{PREFIX}_ADDRESS_{RUN}` (`CAPS_ADDRESS_{run}`, `P{i
 | `yml/` | YAML config source of truth: `banq.{net}.yaml` + gitignored `banq.{net}.local.yaml` |
 | `env/` | On-chain discovery registry (`registry.ts`: tokens/oracles/ACMA, memoized per chain+run), address lookup (`find-by.ts`), reverse cache |
 | `function/` | Generic signer-free utilities: `address.ts` (`addressOf`/`abbressOf`), type conversions, `provider.ts`, `map-by.ts`, `with-retry.ts`, `block-range.ts`, `power-set.ts`, `rel-delta.ts` |
-| `wallet/` | Private-key or Ledger hardware wallet |
+| `wallet/` | Private-key or Ledger hardware wallet signer adapters |
 | `pow/` | WASM proof-of-work mining |
 | `test/` | Integration (`anvil`-forked testnet), failure, shared Anvil harness |
 | `test/mcp/` | Shared MCP fixtures/in-memory transport, boundary + stdout-purity tests |
@@ -77,7 +77,7 @@ A separate read-only entry point, `banq-mcp/mcp-main.ts`, built as `banq-mcp`
 the agent's toolbelt, never its signer.
 
 - **No signer in the graph.** `banq-mcp` imports `function/provider.ts` (which
-  wraps `wallet/provider-pool.ts`) and never `wallet/index.ts`, `pk-wallet.ts`,
+  wraps `function/provider-pool.ts`) and never `wallet/index.ts`, `pk-wallet.ts`,
   `hw-ledger-wallet.ts`, or any `banq-cli/**`. `test/mcp/boundary.test.ts`
   walks `deno info` and fails on a violation; it also checks the reverse (the
   CLI graph never reaches `banq-mcp/**` or the MCP SDK).
@@ -169,7 +169,7 @@ the agent's toolbelt, never its signer.
 - **Address convention**: All addresses are `bigint` internally. `addressOf(n)` (aliased `x`) → checksummed hex. `abbressOf(n)` (aliased `y`) → abbreviated `0xABCD…1234`. CLI hex literals use `n` suffix (`0x123abcn`).
 - **Config**: YAML layers in `yml/` are loaded at runtime (`cfg/runtime.ts` shared by both entry points; MCP never applies signer keys to its process env) or flattened to dotenv by `cfg/generate.ts` for tests `--env`; `cfg/flatten.ts` is the single canonical inverse mapping. `RUN_VERSIONS`/`resolve_run_version` in `arg/types.ts` are canonical.
 - **All ethers.js Contract calls are async**, including view/pure functions — always `await`.
-- **RPC failover**: `provider.urls` feeds `wallet/provider-pool.ts` (sticky random endpoint, 60s cooldown + circular rotation on error); tokens/oracles are discovered from deployed pools, not env (`env/registry.ts`, memoized per `(chainId, run)`; `discover_clear()` resets for tests).
+- **RPC failover**: `provider.urls` feeds `function/provider-pool.ts` (sticky random endpoint, 60s cooldown + circular rotation on error); tokens/oracles are discovered from deployed pools, not env (`env/registry.ts`, memoized per `(chainId, run)`; `discover_clear()` resets for tests).
 - **Universal flags**: `--json`/`-j` (output format), `--no-progress`/`-P` (suppress spinner; needed when piping `xpow-mine` → `xpow-mint`).
 - **PoW timeout**: Supply/borrow may need proof-of-work (default 300s timeout).
 - **Shell completion**: `banq-completion.bash` at repo root. All commands implement `args.list_options`.

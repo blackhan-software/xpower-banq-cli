@@ -54,10 +54,10 @@ Deno.test("mcp boundary: import graph contains no signer or CLI surface", async 
     "CLI command module in MCP graph",
   );
 
-  const wallets = specifiers
-    .filter((specifier) => specifier.includes("/wallet/"))
-    .map((specifier) => specifier.split("/").at(-1));
-  assertEquals(wallets, ["provider-pool.ts"]);
+  const wallets = specifiers.filter((specifier) =>
+    specifier.includes("/wallet/")
+  );
+  assertEquals(wallets, []);
 
   assert(
     specifiers.some((specifier) => specifier.endsWith("/function/provider.ts")),

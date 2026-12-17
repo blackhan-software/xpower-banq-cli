@@ -1,9 +1,6 @@
 import type { ethers } from "ethers";
 
-import {
-  createProviderFromUrl,
-  ProviderPool,
-} from "../wallet/provider-pool.ts";
+import { createProviderFromUrl, ProviderPool } from "./provider-pool.ts";
 
 export type ProviderRing = {
   /** Provider-only access. Constructs no signer. */
