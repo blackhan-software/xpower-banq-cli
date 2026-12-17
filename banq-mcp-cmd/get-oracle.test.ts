@@ -160,3 +160,48 @@ Deno.test("mcp: get_oracle rejects a mismatched pool and oracle", async () => {
     assert(String(structured.message).includes("T000"));
   });
 });
+
+Deno.test("mcp: get_oracle validates selector and token pairing in schema", async () => {
+  await with_client(async (client) => {
+    const { tools } = await client.listTools();
+    const tool = tools.find((item) => item.name === "get_oracle");
+    const schema = tool?.inputSchema as Record<string, any>;
+    assertEquals(schema.anyOf, [
+      { required: ["pool"] },
+      { required: ["oracle"] },
+    ]);
+    assertEquals(schema.dependencies, {
+      source: ["target"],
+      target: ["source"],
+    });
+    for (
+      const args of [
+        {},
+        { source: "APOW" },
+        { target: "XPOW" },
+      ]
+    ) {
+      const result = await client.callTool({
+        name: "get_oracle",
+        arguments: args,
+      });
+      assert(result.isError, JSON.stringify(args));
+      const text = (result.content as Array<{ text?: string }>)
+        .map((item) => item.text ?? "")
+        .join(" ");
+      assert(
+        text.includes("Input validation error"),
+        `${JSON.stringify(args)}: ${text}`,
+      );
+    }
+    const pair_error = await client.callTool({
+      name: "get_oracle",
+      arguments: { pool: "P000", source: "APOW" },
+    });
+    assert(pair_error.isError);
+    const pair_text = (pair_error.content as Array<{ text?: string }>)
+      .map((item) => item.text ?? "")
+      .join(" ");
+    assert(pair_text.includes("pass both `source` and `target`"));
+  });
+});

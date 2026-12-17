@@ -37,6 +37,22 @@ const READ_ONLY = {
   openWorldHint: false,
 } as const;
 
+const ORACLE_INPUT = z.object({
+  pool: POOL.optional(),
+  oracle: ORACLE.optional(),
+  source: TOKEN.optional(),
+  target: TOKEN.optional(),
+}).refine(
+  (args) => args.pool !== undefined || args.oracle !== undefined,
+  { message: "pass either `pool` or `oracle`" },
+).refine(
+  (args) => (args.source === undefined) === (args.target === undefined),
+  { message: "pass both `source` and `target`, or neither" },
+).meta({
+  anyOf: [{ required: ["pool"] }, { required: ["oracle"] }],
+  dependencies: { source: ["target"], target: ["source"] },
+});
+
 /**
  * Catalogue used by `--list-tools` (stderr) and the registration below.
  */
@@ -163,13 +179,9 @@ export function register_tools(server: McpServerType, ctx: McpContext): void {
 
   server.registerTool("get_oracle", {
     description:
-      "Quotes, bid/ask, freshness, feed quote/timestamp and retwap sample status for a pool's oracle pair.",
-    inputSchema: {
-      pool: POOL.optional(),
-      oracle: ORACLE.optional(),
-      source: TOKEN.optional(),
-      target: TOKEN.optional(),
-    },
+      "Quotes, bid/ask, freshness, feed quote/timestamp and retwap sample status for a pool's oracle pair. " +
+      "Pass `pool` or `oracle`; `source` and `target` must be supplied together.",
+    inputSchema: ORACLE_INPUT,
     annotations: READ_ONLY,
   }, (
     args: { pool?: string; oracle?: string; source?: string; target?: string },
