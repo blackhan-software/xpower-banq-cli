@@ -346,7 +346,7 @@ async function fallback_output(
       raw_rows,
       args.token_decimals,
     );
-    const partial = has_more || conversion_failed || snapshot.partial || stale;
+    const partial = conversion_failed || snapshot.partial || stale;
     const status = stale ? "stale" : partial ? "partial" : "ready";
     const text =
       `${holders.length} wrapped ${args.mode} holder(s) for ${args.wrapper_meta.symbol} (${args.symbol}) in ${args.pool} (${source_label}${
@@ -383,7 +383,7 @@ async function fallback_output(
       BigInt(args.total_supply.raw),
     ),
   }));
-  const partial = has_more || snapshot.partial || stale;
+  const partial = snapshot.partial || stale;
   const status = stale ? "stale" : partial ? "partial" : "ready";
   const text =
     `${holders.length} ${args.mode} holder(s) for ${args.symbol} in ${args.pool} (${source_label}${
@@ -507,7 +507,7 @@ export async function get_holders(
       token_decimals,
     );
     const has_more = page_result.returned >= limit;
-    const partial = has_more || page_result.skipped > 0 || conversion_failed;
+    const partial = page_result.skipped > 0 || conversion_failed;
     const text =
       `${holders.length} wrapped ${args.mode} holder(s) for ${wrapper.symbol} (${symbol}) in ${pool.name} (${
         page_result.cached ? "cached" : "fresh"
@@ -524,6 +524,7 @@ export async function get_holders(
         wrapped: true,
         contract: wrapper.address,
         source: "routescan",
+        status: partial ? "partial" : "ready",
         fetched_at: new Date(page_result.fetched_at).toISOString(),
         cached: page_result.cached,
         age_ms: page_result.age_ms,
@@ -572,7 +573,7 @@ export async function get_holders(
     share: share_of(holder.quantity, position_total_supply),
   }));
   const has_more = page_result.returned >= limit;
-  const partial = has_more || page_result.skipped > 0;
+  const partial = page_result.skipped > 0;
   const text =
     `${holders.length} ${args.mode} holder(s) for ${symbol} in ${pool.name} (${
       page_result.cached ? "cached" : "fresh"
@@ -589,6 +590,7 @@ export async function get_holders(
       wrapped: false,
       contract: position_address,
       source: "routescan",
+      status: partial ? "partial" : "ready",
       fetched_at: new Date(page_result.fetched_at).toISOString(),
       cached: page_result.cached,
       age_ms: page_result.age_ms,

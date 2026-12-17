@@ -123,7 +123,10 @@ export function register_tools(server: McpServerType, ctx: McpContext): void {
         "warmed in the background; it is used automatically when Routescan fails " +
         "or directly when source='rpc' (source='auto' default, 'routescan' " +
         "disables fallback). Returns status indexing/partial with phase and scan " +
-        "progress until warmed; warm-up is bounded and retryable. " +
+        "progress until warmed; warm-up is bounded and retryable. `partial` " +
+        "means the underlying holder data is incomplete (indexing, stale, " +
+        "skipped/undecodable entries, or wrapped conversion failure), not page " +
+        "truncation; use has_more with page/limit for pagination. " +
         "wrapped=true returns holders of the ERC-4626 wrapped " +
         "supply position shares instead of the raw position holders.",
       inputSchema: {

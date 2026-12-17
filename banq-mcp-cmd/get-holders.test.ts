@@ -95,6 +95,7 @@ Deno.test("mcp get_holders: returns sorted supply holders and caches per page", 
       assertEquals(data.limit, 10);
       assertEquals(data.has_more, false);
       assertEquals(data.partial, true);
+      assertEquals(data.status, "partial");
       assertEquals(data.cached, false);
       assertEquals(data.holders.length, 2);
       assertEquals(data.holders[0].address, HOLDER_B);
@@ -151,7 +152,8 @@ Deno.test("mcp get_holders: borrow mode targets the borrow position and forwards
       assertEquals(data.page, 2);
       assertEquals(data.limit, 5);
       assertEquals(data.has_more, true);
-      assertEquals(data.partial, true);
+      assertEquals(data.partial, false);
+      assertEquals(data.status, "ready");
       assertEquals(data.holders[0].balance.value, "5.0");
       assertEquals(data.holders[0].share, "0.010000");
       const url = new URL(requests[0]);
@@ -206,6 +208,7 @@ Deno.test("mcp get_holders: wrapped mode returns wrapper share holders and conve
       assertEquals(data.holders[1].assets.value, "2.0");
       assertEquals(data.has_more, false);
       assertEquals(data.partial, false);
+      assertEquals(data.status, "ready");
       const url = new URL(requests[0]);
       assertEquals(url.searchParams.get("contractaddress"), addr(WRAPPER_A));
       assert(url.searchParams.get("contractaddress") !== addr(S_POS_A));
@@ -237,6 +240,7 @@ Deno.test("mcp get_holders: wrapped conversion failure keeps the row partial", a
       assertEquals(data.holders[0].assets, null);
       assertEquals(data.holders[0].assets_reason, "read_failed");
       assertEquals(data.partial, true);
+      assertEquals(data.status, "partial");
     },
     handlers,
     { ...TOOL_OPTIONS, routescan_fetch: fetch_stub },
@@ -419,8 +423,8 @@ Deno.test("mcp get_holders: Routescan failure warms the RPC index and serves its
         HOLDER_B,
       ]);
       assertEquals(paged.has_more, true);
-      assertEquals(paged.partial, true);
-      assertEquals(paged.status, "partial");
+      assertEquals(paged.partial, false);
+      assertEquals(paged.status, "ready");
 
       const page2 = await call_tool(client, "get_holders", {
         pool: "P000",
@@ -805,4 +809,107 @@ Deno.test("mcp get_holders: source rpc exposes deploy progress and retryable war
       holders_index_idle_ms: 600_000,
     },
   );
+});
+
+Deno.test("mcp get_holders: healthy wrapped pagination is not partial", async () => {
+  const handlers = fixture_handlers();
+  const fetch_stub = async () =>
+    holder_response([holder_row(HOLDER_A, 3n * WAD)]);
+  await with_client(
+    async (client) => {
+      const data = await call_tool(client, "get_holders", {
+        pool: "P000",
+        token: "APOW",
+        mode: "supply",
+        wrapped: true,
+        limit: 1,
+      });
+      assertEquals(data.holders.length, 1);
+      assertEquals(data.has_more, true);
+      assertEquals(data.partial, false);
+      assertEquals(data.status, "ready");
+    },
+    handlers,
+    { ...TOOL_OPTIONS, routescan_fetch: fetch_stub },
+  );
+});
+
+Deno.test("mcp get_holders: stale RPC snapshot stays stale/partial with holders", async () => {
+  const handlers = fixture_handlers();
+  const provider = new HolderTestProvider(handlers, 100, 10);
+  provider.logs = [
+    transfer_log({
+      address: addr(S_POS_A),
+      to: HOLDER_A,
+      value: 1_000n * WAD,
+      block: 20,
+    }),
+  ];
+  let now = NOW;
+  await with_client(
+    async (client, ctx) => {
+      const first = await call_tool(client, "get_holders", {
+        pool: "P000",
+        token: "APOW",
+        mode: "supply",
+        source: "rpc",
+      });
+      assertEquals(first.status, "indexing");
+      await wait_for(() =>
+        ctx.holders_index.snapshot(addr(S_POS_A)).status === "ready"
+      );
+      const ready = await call_tool(client, "get_holders", {
+        pool: "P000",
+        token: "APOW",
+        mode: "supply",
+        source: "rpc",
+      });
+      assertEquals(ready.status, "ready");
+      assertEquals(ready.partial, false);
+      assertEquals(ready.stale, false);
+
+      provider.fail_logs = true;
+      now += 180_000;
+      await call_tool(client, "get_holders", {
+        pool: "P000",
+        token: "APOW",
+        mode: "supply",
+        source: "rpc",
+      });
+      await wait_for(() =>
+        ctx.holders_index.snapshot(addr(S_POS_A)).stale === true
+      );
+      const stale = await call_tool(client, "get_holders", {
+        pool: "P000",
+        token: "APOW",
+        mode: "supply",
+        source: "rpc",
+      });
+      assertEquals(stale.status, "stale");
+      assertEquals(stale.partial, true);
+      assertEquals(stale.stale, true);
+      assertEquals(stale.holders.length, 1);
+      assertEquals(stale.last_error.reason, "internal");
+      assertEquals(stale.reason, "internal");
+    },
+    handlers,
+    {
+      ...TOOL_OPTIONS,
+      routescan_fetch: async () => new Response("", { status: 429 }),
+      provider,
+      holders_index_now: () => now,
+      holders_index_refresh_ms: 180_000,
+      holders_index_idle_ms: 600_000,
+    },
+  );
+});
+
+Deno.test("mcp get_holders: description distinguishes partial from pagination", async () => {
+  await with_client(async (client) => {
+    const { tools } = await client.listTools();
+    const tool = tools.find((item) => item.name === "get_holders");
+    const description = String(tool?.description ?? "");
+    assert(description.includes("not page"));
+    assert(description.includes("has_more"));
+  });
 });
