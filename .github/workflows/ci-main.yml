@@ -20,6 +20,10 @@ jobs:
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.*
+      - name: Setup Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.9.0
 
       - name: Verify formatting
         run: deno fmt --check
@@ -36,4 +40,6 @@ jobs:
       - name: Build MCP binary
         run: deno task build-banq-mcp-linux-x86_64
       - name: Run tests
+        env:
+          REQUIRE_ANVIL: "1"
         run: deno test -A --env=.env/banq.testnet.env

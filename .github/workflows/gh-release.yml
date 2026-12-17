@@ -36,6 +36,10 @@ jobs:
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.*
+      - name: Setup Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.9.0
 
       - name: Setup env
         run: |
@@ -53,6 +57,8 @@ jobs:
       - name: Build MCP artifact(s)
         run: deno run build-banq-mcp-${{ matrix.platform }}-${{ matrix.arch }}
       - name: Run tests
+        env:
+          REQUIRE_ANVIL: "1"
         run: deno test -A --env=.env/banq.mainnet.env
 
       - name: Build banq artifact(s)
