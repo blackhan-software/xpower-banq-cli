@@ -50,7 +50,7 @@ async function load_ledger_modules() {
     throw new Error(
       `Ledger support is unavailable: ${
         e instanceof Error ? e.message : String(e)
-      }. Run \`npm install\` (or \`deno install --node-modules-dir=auto\`) and \`python3 npm/postinstall.py node_modules/@ledgerhq/*/package.json\` to prepare @ledgerhq modules.`,
+      }. Run \`npm install\` (or \`deno install --node-modules-dir=auto\`) and \`python3 npm/postinstall.py node_modules/@ledgerhq\` to prepare @ledgerhq modules.`,
     );
   }
 }

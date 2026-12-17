@@ -43,13 +43,13 @@ fi
 LEDGER_DIR="$NPM_SCRIPT/../node_modules/@ledgerhq"
 if [ -d "$LEDGER_DIR" ]; then
     if command -v python3 >/dev/null 2>&1; then
-        python3 "$NPM_SCRIPT/postinstall.py" "$LEDGER_DIR"/*/package.json || {
+        python3 "$NPM_SCRIPT/postinstall.py" "$LEDGER_DIR" || {
             echo "warning: failed to patch @ledgerhq packages; Ledger signing may be unavailable" >&2
-            echo "  fix: python3 npm/postinstall.py node_modules/@ledgerhq/*/package.json" >&2
+            echo "  fix: python3 npm/postinstall.py node_modules/@ledgerhq" >&2
         }
     else
         echo "warning: python3 not found; @ledgerhq packages may need the Deno compatibility patch" >&2
-        echo "  fix (with python3): python3 npm/postinstall.py node_modules/@ledgerhq/*/package.json" >&2
+        echo "  fix (with python3): python3 npm/postinstall.py node_modules/@ledgerhq" >&2
     fi
 fi
 

@@ -50,7 +50,7 @@ if (import.meta.main) {
       [
         "Ledger compatibility check failed: unpatched @ledgerhq package(s):",
         ...unpatched.map((path) => `  - ${path}`),
-        "Run: python3 npm/postinstall.py node_modules/@ledgerhq/*/package.json",
+        "Run: python3 npm/postinstall.py node_modules/@ledgerhq",
         "or reinstall via: npm install",
       ].join("\n"),
     );

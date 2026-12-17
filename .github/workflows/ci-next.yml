@@ -30,7 +30,7 @@ jobs:
       - name: Run install
         run: deno install --node-modules-dir=auto --allow-scripts=npm:usb@2.9.0,npm:node-hid@2.1.2,npm:keccak@3.0.4
       - name: Run postinstall
-        run: python3 npm/postinstall.py node_modules/@ledgerhq/*/package.json
+        run: python3 npm/postinstall.py node_modules/@ledgerhq
       - name: Verify Ledger compatibility patch
         run: deno run -A npm/check-ledger.ts
       - name: Run checker
