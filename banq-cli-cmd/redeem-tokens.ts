@@ -1,6 +1,4 @@
-import { ethers, parseUnits } from "ethers";
-import TOKEN_ABI from "../contract/abi/erc20-abi.json" with { type: "json" };
-import { pool_abi } from "../contract/abi/abis.ts";
+import { parseUnits } from "ethers";
 
 import { arg_amount } from "../arg/arg-amount.ts";
 import { arg_token } from "../arg/arg-token.ts";
@@ -9,6 +7,7 @@ import { opt_pool } from "../arg/opt-pool.ts";
 import { opt_gas } from "../arg/opt-gas.ts";
 
 import type { BanqArgs } from "../banq-cli/cli-args.ts";
+import { pool_contract, token_contract } from "../contract/read/contracts.ts";
 import { addressOf as x } from "../function/address.ts";
 import { wallet } from "../wallet/index.ts";
 import { discover, resolve_arg_token } from "../env/registry.ts";
@@ -36,9 +35,9 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
   ///
   /// redeem token amount
   ///
-  const TOKEN = new ethers.Contract(x(token), TOKEN_ABI, signer);
+  const TOKEN = token_contract(signer, x(token));
   const value = parseUnits(`${amount}`, await TOKEN.decimals());
-  const POOL = new ethers.Contract(x(pool), pool_abi(run), signer);
+  const POOL = pool_contract(signer, run, x(pool));
   return await call(
     () => POOL["redeem(address,uint256)"](x(token), value, opt_gas(args)),
     [amount, symbol],

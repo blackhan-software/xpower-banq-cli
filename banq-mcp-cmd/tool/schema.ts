@@ -3,6 +3,11 @@ import { Decimal } from "decimal.js";
 import { z } from "zod";
 
 import { is_event_type } from "../../contract/events/event-catalogue.ts";
+import {
+  ADDRESS_RX,
+  ORACLE_NAME_RX,
+  POOL_NAME_RX,
+} from "../../function/validation.ts";
 import { error_message, error_reason } from "../../banq-mcp/mcp-errors.ts";
 
 /** A tool's machine result plus a human summary. */
@@ -13,13 +18,13 @@ export type ToolOutput = {
 
 /** Checksummed EVM address. */
 export const ADDRESS = z.string().regex(
-  /^0x[0-9a-fA-F]{40}$/,
+  ADDRESS_RX,
   "expected a 0x-prefixed 20-byte address",
 );
 
 /** Pool name (`P000`…`P006`); case-insensitive. */
 export const POOL = z.string().regex(
-  /^[Pp]\d{3}$/,
+  POOL_NAME_RX,
   "expected a pool name such as P000",
 );
 
@@ -31,7 +36,7 @@ export const TOKEN = z.string().min(1).max(42).refine(
 
 /** Oracle name (`T000`…`T006`); case-insensitive. */
 export const ORACLE = z.string().regex(
-  /^[Tt]\d{3}$/,
+  ORACLE_NAME_RX,
   "expected an oracle name such as T000",
 );
 

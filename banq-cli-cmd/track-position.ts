@@ -1,5 +1,8 @@
-import { ethers, isAddress, isCallException } from "ethers";
-import { pool_abi, position_abi } from "../contract/abi/abis.ts";
+import { type ethers, isAddress, isCallException } from "ethers";
+import {
+  pool_contract,
+  position_contract,
+} from "../contract/read/contracts.ts";
 
 import { arg_token } from "../arg/arg-token.ts";
 import { opt_contract_run } from "../arg/opt-contract-run.ts";
@@ -73,15 +76,11 @@ async function execute_watch_all(
   ///
   /// track-position $TOKEN --watch=DLT@ALL
   ///
-  const POOL = new ethers.Contract(x(pool), pool_abi(run), signer);
+  const POOL = pool_contract(signer, run, x(pool));
   const error_args = [my(symbol, mode), JSON.stringify([dlt, Infinity])];
   const result = await resolve_position(POOL, token, mode, error_args);
   if (Array.isArray(result)) return result;
-  const POSITION = new ethers.Contract(
-    result.position,
-    position_abi(run),
-    signer,
-  );
+  const POSITION = position_contract(signer, run, result.position);
   const decimals = await POSITION.decimals();
   assert(decimals > 0n, "invalid decimals");
   const provider = signer.provider;
@@ -137,15 +136,11 @@ async function execute_watch_in(
   ///
   /// track-position $TOKEN --watch=DLT or --watch=DLT@IDX
   ///
-  const POOL = new ethers.Contract(x(pool), pool_abi(run), signer);
+  const POOL = pool_contract(signer, run, x(pool));
   const error_args = [my(symbol, mode), JSON.stringify(range)];
   const result = await resolve_position(POOL, token, mode, error_args);
   if (Array.isArray(result)) return result;
-  const POSITION = new ethers.Contract(
-    result.position,
-    position_abi(run),
-    signer,
-  );
+  const POSITION = position_contract(signer, run, result.position);
   const decimals = await POSITION.decimals();
   assert(decimals > 0n, "invalid decimals");
   const provider = signer.provider;
@@ -193,15 +188,11 @@ async function execute_watch(
   ///
   /// track-position $TOKEN --watch
   ///
-  const POOL = new ethers.Contract(x(pool), pool_abi(run), signer);
+  const POOL = pool_contract(signer, run, x(pool));
   const error_args = [my(symbol, mode), true];
   const result = await resolve_position(POOL, token, mode, error_args);
   if (Array.isArray(result)) return result;
-  const POSITION = new ethers.Contract(
-    result.position,
-    position_abi(run),
-    signer,
-  );
+  const POSITION = position_contract(signer, run, result.position);
   const decimals = await POSITION.decimals();
   assert(decimals > 0n, "invalid decimals");
   const provider = signer.provider;
@@ -249,15 +240,11 @@ async function execute(
   const { contract_run: run } = opt_contract_run(args);
   const reg = await discover_pools(signer.provider!, run, [pool_name]);
   const { address: token, symbol } = resolve_arg_token(token_arg, reg);
-  const POOL = new ethers.Contract(x(pool), pool_abi(run), signer);
+  const POOL = pool_contract(signer, run, x(pool));
   const error_args = [my(symbol, mode), false];
   const result = await resolve_position(POOL, token, mode, error_args);
   if (Array.isArray(result)) return result;
-  const POSITION = new ethers.Contract(
-    result.position,
-    position_abi(run),
-    signer,
-  );
+  const POSITION = position_contract(signer, run, result.position);
   try {
     assert(!POSITION.track); // no-op!
   } catch (e) {

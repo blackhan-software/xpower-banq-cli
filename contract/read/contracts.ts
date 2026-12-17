@@ -3,7 +3,13 @@ import { ethers } from "ethers";
 import type { RunVersion } from "../version.ts";
 import { addressOf as x } from "../../function/address.ts";
 import TOKEN_ABI from "../abi/erc20-abi.json" with { type: "json" };
-import { oracle_abi, pool_abi, position_abi, vault_abi } from "../abi/abis.ts";
+import {
+  caps_abi,
+  oracle_abi,
+  pool_abi,
+  position_abi,
+  vault_abi,
+} from "../abi/abis.ts";
 
 /** `type(uint112).max`; a cap at this value means "uncapped". */
 export const U112_MAX = 2n ** 112n - 1n;
@@ -45,6 +51,18 @@ export function pool_contract(
   return new ethers.Contract(
     typeof address === "bigint" ? x(address) : address,
     pool_abi(run),
+    provider,
+  );
+}
+
+export function caps_contract(
+  provider: ethers.ContractRunner,
+  run: RunVersion,
+  address: bigint | string,
+): ethers.Contract {
+  return new ethers.Contract(
+    typeof address === "bigint" ? x(address) : address,
+    caps_abi(run),
     provider,
   );
 }

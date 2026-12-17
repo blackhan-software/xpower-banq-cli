@@ -20,6 +20,7 @@ import {
   type NormalizedEventQuery,
 } from "../banq-mcp/mcp-event-cursor.ts";
 import type { ResolvedEventContract } from "../banq-mcp/mcp-events.ts";
+import { ADDRESS_RX } from "../function/validation.ts";
 import type { McpContext, ToolOutput } from "./types.ts";
 
 const TOOL_TIMEOUT_MS = 20_000;
@@ -28,7 +29,6 @@ const RANGE_RESOLUTION_BUDGET_MS = 10_000;
 const ENRICH_RESERVE_MS = 4_000;
 const RFC3339 =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
-const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 
 export type GetEventsArgs = {
   types?: string[];
@@ -60,7 +60,7 @@ function parse_time(value: string, name: string): number {
 }
 
 function address_arg(value: string, name: string): string {
-  if (!ADDRESS.test(value)) {
+  if (!ADDRESS_RX.test(value)) {
     throw new McpError("invalid_argument", `${name} must be an EVM address`);
   }
   try {
@@ -72,7 +72,7 @@ function address_arg(value: string, name: string): string {
 
 async function token_arg(ctx: McpContext, value: string): Promise<string> {
   const wanted = value.trim();
-  if (ADDRESS.test(wanted)) return address_arg(wanted, "token");
+  if (ADDRESS_RX.test(wanted)) return address_arg(wanted, "token");
   const reg = await ctx.registry();
   const address = reg.tokens.get(wanted.toUpperCase());
   if (address === undefined) {

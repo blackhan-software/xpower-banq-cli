@@ -1,8 +1,5 @@
-import TOKEN_ABI from "../contract/abi/erc20-abi.json" with { type: "json" };
-import { pool_abi } from "../contract/abi/abis.ts";
-
 import { Decimal } from "decimal.js";
-import { ethers, isCallException } from "ethers";
+import { isCallException } from "ethers";
 
 import { arg_address } from "../arg/arg-address.ts";
 import { opt_contract_run } from "../arg/opt-contract-run.ts";
@@ -10,6 +7,7 @@ import { opt_digits } from "../arg/opt-digits.ts";
 import { opt_pool } from "../arg/opt-pool.ts";
 import type { BanqArgs } from "../banq-cli/cli-args.ts";
 import { addressOf as x } from "../function/address.ts";
+import { pool_contract, token_contract } from "../contract/read/contracts.ts";
 import {
   read_health,
   read_position_balances,
@@ -37,7 +35,7 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
   ///
   /// user position(s) incl. health
   ///
-  const POOL = new ethers.Contract(x(pool), pool_abi(run), signer);
+  const POOL = pool_contract(signer, run, x(pool));
   const provider = signer.provider!;
   try {
     const [health, tokens] = await Promise.all([
@@ -49,7 +47,7 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
     const ratio = supply.div(borrow); // supply -vs- borrow
     const positions = await Promise.all(
       tokens.map(async (token) => {
-        const TOKEN = new ethers.Contract(token, TOKEN_ABI, signer);
+        const TOKEN = token_contract(signer, token);
         const [balances, symbol, decimals] = await Promise.all([
           read_position_balances(provider, POOL, run, BigInt(token), user),
           TOKEN.symbol() as Promise<string>,

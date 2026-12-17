@@ -1,5 +1,4 @@
-import { ethers } from "ethers";
-import { oracle_abi } from "../contract/abi/abis.ts";
+import { oracle_contract } from "../contract/read/contracts.ts";
 
 import { arg_token } from "../arg/arg-token.ts";
 import { opt_contract_run } from "../arg/opt-contract-run.ts";
@@ -46,7 +45,7 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
   ///
   /// refresh oracle feed
   ///
-  const ORACLE = new ethers.Contract(x(oracle), oracle_abi(run), signer);
+  const ORACLE = oracle_contract(signer, run, x(oracle));
   return await call(
     () => ORACLE.refresh(x(source), x(target), opt_gas(args)),
     [src_symbol, tgt_symbol],

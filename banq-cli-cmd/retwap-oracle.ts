@@ -1,6 +1,9 @@
 import { ethers, isCallException } from "ethers";
-import { oracle_abi } from "../contract/abi/abis.ts";
-import TOKEN_ABI from "../contract/abi/erc20-abi.json" with { type: "json" };
+import {
+  feed_contract,
+  oracle_contract,
+  token_contract,
+} from "../contract/read/contracts.ts";
 
 import { arg_amount } from "../arg/arg-amount.ts";
 import { arg_token } from "../arg/arg-token.ts";
@@ -96,7 +99,7 @@ async function execute_watch_all(
   ///
   /// retwap $ORACLE --watch=DLT@ALL
   ///
-  const ORACLE = new ethers.Contract(x(oracle), oracle_abi(run), signer);
+  const ORACLE = oracle_contract(signer, run, x(oracle));
   const provider = signer.provider;
   assert(provider, "missing provider");
   const deploy_block = await blockSearch(provider, x(oracle));
@@ -168,7 +171,7 @@ async function execute_watch_in(
   ///
   /// retwap $ORACLE --watch=DLT or --watch=DLT@IDX
   ///
-  const ORACLE = new ethers.Contract(x(oracle), oracle_abi(run), signer);
+  const ORACLE = oracle_contract(signer, run, x(oracle));
   const provider = signer.provider;
   assert(provider, "missing provider");
   const block_number = await provider.getBlockNumber();
@@ -230,7 +233,7 @@ async function execute_watch(
   ///
   /// retwap $ORACLE --watch
   ///
-  const ORACLE = new ethers.Contract(x(oracle), oracle_abi(run), signer);
+  const ORACLE = oracle_contract(signer, run, x(oracle));
   const provider = signer.provider;
   assert(provider, "missing provider");
   return await new Promise((_, reject) => {
@@ -288,18 +291,18 @@ async function execute(
     reg,
   );
   const { address: oracle } = resolve_arg_oracle(oracle_arg, reg);
-  const TOKEN = new ethers.Contract(x(source), TOKEN_ABI, signer);
+  const TOKEN = token_contract(signer, x(source));
   const amount = probeAmount(await TOKEN.decimals(), amount_arg);
   ///
   /// retwap $ORACLE feed
   ///
-  const ORACLE = new ethers.Contract(x(oracle), oracle_abi(run), signer);
+  const ORACLE = oracle_contract(signer, run, x(oracle));
   // v11b renamed `refreshed` → `fresh` (v11c keeps the v11b layout)
   const refreshed = run === "v11b" || run === "v11c"
     ? await ORACLE.fresh(x(source), x(target))
     : await ORACLE.refreshed(x(source), x(target));
   const [feed] = await ORACLE.getFeed(x(source), x(target));
-  const FEED = new ethers.Contract(x(feed), FEED_ABI, signer);
+  const FEED = feed_contract(signer, x(feed));
   const lhs = await lhsQuote(ORACLE, { amount, source, target });
   if (lhs.length == 3 && ethers.isCallException(lhs[2])) {
     return [
@@ -366,13 +369,3 @@ async function discover_for_oracle(
     return await discover(provider, run);
   }
 }
-
-const FEED_ABI = [
-  "function getQuotes(uint256 amount) view returns (uint256 bid, uint256 ask)",
-  "error InsufficientLiquidity(uint256 amount)",
-  "error ArithmeticOverflow(uint256 amount)",
-  "error StaleQuote(int256 answer, uint256 stamp)",
-  "error ZeroQuote(uint256 stamp)",
-  "error NegativeQuote(int256 answer, uint256 stamp)",
-  "error ZeroAddress()",
-];

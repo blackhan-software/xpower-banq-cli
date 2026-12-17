@@ -1,3 +1,8 @@
+// NOTE: This CLI helper scans historical events (default 500k history) to
+// provide paged/at-index rate series for `rates-of`. The MCP `get_rates` tool
+// intentionally uses the lighter `vault.util()` latest-value path; keep the
+// two behaviors separate unless a shared paged reader replaces both.
+
 import type { ethers } from "ethers";
 
 import type { Page } from "../../arg/types.ts";

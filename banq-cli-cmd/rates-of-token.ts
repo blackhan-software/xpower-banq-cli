@@ -1,6 +1,9 @@
-import { ethers, isCallException } from "ethers";
+import { type ethers, isCallException } from "ethers";
 
-import { pool_abi, position_abi } from "../contract/abi/abis.ts";
+import {
+  pool_contract,
+  position_contract,
+} from "../contract/read/contracts.ts";
 
 import { arg_token } from "../arg/arg-token.ts";
 import { opt_at } from "../arg/opt-at.ts";
@@ -65,15 +68,14 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
   ///
   /// supply- and borrow-rate(s) of token
   ///
-  const POOL = new ethers.Contract(x(pool), pool_abi(run), signer);
-  const POSITION_ABI = position_abi(run);
+  const POOL = pool_contract(signer, run, x(pool));
   try {
     const [sp, bp] = await Promise.all([
       POOL.supplyOf(x(token)), // sp-address
       POOL.borrowOf(x(token)), // bp-address
     ]);
-    const S_POS = new ethers.Contract(sp, POSITION_ABI, signer);
-    const B_POS = new ethers.Contract(bp, POSITION_ABI, signer);
+    const S_POS = position_contract(signer, run, sp);
+    const B_POS = position_contract(signer, run, bp);
     ///
     if (args.model) {
       const info = await fetch_model(S_POS);

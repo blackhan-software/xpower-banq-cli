@@ -1,5 +1,4 @@
-import { ethers } from "ethers";
-import { pool_abi } from "../contract/abi/abis.ts";
+import { pool_contract } from "../contract/read/contracts.ts";
 
 import { arg_address } from "../arg/arg-address.ts";
 import { arg_number } from "../arg/arg-number.ts";
@@ -33,7 +32,7 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
   ///
   /// liquidate user position(s)
   ///
-  const POOL = new ethers.Contract(x(pool), pool_abi(run), signer);
+  const POOL = pool_contract(signer, run, x(pool));
   return await call(
     () => POOL.liquidate(x(user), partial_exp, opt_gas(args)),
     [x(user), partial_exp],

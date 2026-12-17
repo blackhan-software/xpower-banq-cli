@@ -1,5 +1,4 @@
-import { caps_abi, pool_abi } from "../contract/abi/abis.ts";
-import { ethers, isCallException } from "ethers";
+import { isCallException } from "ethers";
 
 import { arg_token } from "../arg/arg-token.ts";
 import { opt_caps } from "../arg/opt-caps.ts";
@@ -19,7 +18,11 @@ import { wallet } from "../wallet/index.ts";
 import { discover, resolve_arg_token } from "../env/registry.ts";
 import { type CommandResult, DRY_RUN } from "./types.ts";
 
-import { U112_MAX } from "../contract/read/contracts.ts";
+import {
+  caps_contract,
+  pool_contract,
+  U112_MAX,
+} from "../contract/read/contracts.ts";
 import { call } from "./tool/call.ts";
 import { withRetry } from "../function/with-retry.ts";
 import { list_options } from "./tool/completions.ts";
@@ -60,7 +63,7 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
   //
   if (op === "inc" || op === "dec") {
     const { address: caps } = opt_caps(pool_name);
-    const CAPS = new ethers.Contract(x(caps), caps_abi(run), signer);
+    const CAPS = caps_contract(signer, run, x(caps));
     return withRetry((attempt) => {
       const factor = Math.pow(retry_gas_factor, attempt);
       const gas_options = opt_gas(args, factor);
@@ -77,7 +80,7 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
   //
   // absolute: dispatch to Pool (directly)
   //
-  const POOL = new ethers.Contract(x(pool), pool_abi(run), signer);
+  const POOL = pool_contract(signer, run, x(pool));
   return withRetry((attempt) => {
     const factor = Math.pow(retry_gas_factor, attempt);
     const gas_options = opt_gas(args, factor);

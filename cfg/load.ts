@@ -1,9 +1,8 @@
 import { parse } from "@std/yaml";
 
 import { ArgumentError, RUN_VERSIONS, type RunVersion } from "../arg/types.ts";
+import { ADDRESS_RX } from "../function/validation.ts";
 import type { Config } from "./types.ts";
-
-const ADDRESS_RX = /^0x[0-9a-fA-F]{40}$/;
 const HD_REGEX = /^m(\/\d+'?)+$/;
 
 /**

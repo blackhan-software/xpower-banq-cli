@@ -1,4 +1,4 @@
-import { ethers } from "ethers";
+import type { ethers } from "ethers";
 
 import { opt_contract_run } from "../arg/opt-contract-run.ts";
 import { opt_pool } from "../arg/opt-pool.ts";
@@ -12,7 +12,7 @@ import { as_bigint } from "../function/as-bigint.ts";
 import { wallet } from "../wallet/index.ts";
 import { type CommandResult, DRY_RUN } from "./types.ts";
 
-import { pool_abi } from "../contract/abi/abis.ts";
+import { pool_contract } from "../contract/read/contracts.ts";
 
 import {
   events_from_cache,
@@ -306,7 +306,7 @@ async function resolve_acma_address(
   // fallback: the pool's authority is the access manager
   const { address: pool } = opt_pool(args);
   const { contract_run } = opt_contract_run(args);
-  const POOL = new ethers.Contract(x(pool), pool_abi(contract_run), provider);
+  const POOL = pool_contract(provider, contract_run, x(pool));
   return BigInt(await POOL.authority());
 }
 
