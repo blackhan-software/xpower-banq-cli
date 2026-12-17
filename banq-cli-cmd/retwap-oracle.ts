@@ -28,6 +28,7 @@ import { BROADCAST, type CommandResult, DRY_RUN, failure } from "./types.ts";
 import { blockRange } from "../function/block-range.ts";
 import { blockSearch } from "../contract/scan/block-search.ts";
 import { list_options } from "./tool/completions.ts";
+import { emit_record } from "./tool/stream-output.ts";
 import { probeAmount } from "./tool/probe-amount.ts";
 import { quote_mru } from "./tool/quote-mru.ts";
 import { lhsQuote, rhsQuote } from "./tool/rel-delta.ts";
@@ -123,7 +124,7 @@ async function execute_watch_all(
       if (BigInt(target_address) !== target) {
         continue;
       }
-      console.log(JSON.stringify({
+      emit_record({
         id: uuidv5(JSON.stringify(ev_log)),
         filter: "Refresh",
         source_symbol,
@@ -132,7 +133,7 @@ async function execute_watch_all(
         target_token: x(target_address),
         ...quote_mru(quote, run),
         log: ev_log,
-      }));
+      });
     }
   }
   return [
@@ -189,7 +190,7 @@ async function execute_watch_in(
     if (BigInt(target_address) !== target) {
       continue;
     }
-    console.log(JSON.stringify({
+    emit_record({
       id: uuidv5(JSON.stringify(ev_log)),
       filter: "Refresh",
       source_symbol,
@@ -198,7 +199,7 @@ async function execute_watch_in(
       target_token: x(target_address),
       ...quote_mru(quote, run),
       log: ev_log,
-    }));
+    });
   }
   return [
     [source_symbol, target_symbol, JSON.stringify(range)],
@@ -247,7 +248,7 @@ async function execute_watch(
         if (BigInt(target_address) !== target) {
           return;
         }
-        console.log(JSON.stringify({
+        emit_record({
           id: uuidv5(JSON.stringify(ev.log)),
           filter: ev.filter,
           source_symbol,
@@ -256,7 +257,7 @@ async function execute_watch(
           target_token: x(target_address),
           ...quote_mru(quote, run),
           log: ev.log,
-        }));
+        });
       } catch (e) {
         console.error(e);
       }

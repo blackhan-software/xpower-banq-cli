@@ -6,6 +6,7 @@ import { power_set } from "../../function/power-set.ts";
 import type { USBT } from "./rates.ts";
 import type { TokenInfo } from "./token.ts";
 import Token from "./token.ts";
+import { emit_line } from "./stream-output.ts";
 
 const UT_WORDS = ["utilization", "util"];
 const SU_WORDS = ["supply"];
@@ -95,14 +96,12 @@ const plot_ = (field: Exclude<keyof USBT, "t">) =>
   const value = use_log(options, words) ? raw.map(LOG) : raw;
   const count = clamp(cols - title.length - 4, 0);
   const space = " ".repeat(count);
-  console.log([
+  emit_line([
     `╔${"═".repeat(clamp(cols - 2))}╗`,
     `║ ${chart.colored(title, "bold")}${space} ║`,
     `╟${"─".repeat(clamp(cols - 2))}╢`,
   ].join("\n"));
-  console.log(
-    chart.plot(value, { colors: [color], ...conf }),
-  );
+  emit_line(chart.plot(value, { colors: [color], ...conf }));
 };
 /**
  * Plots the timestamps.
@@ -122,7 +121,7 @@ function plot_t(
   const tmax = time[Math.max(0, time.length - 1)];
   const count = clamp(cols - 2 * tmin.length - 6);
   const title = `${tmin}|${":".repeat(count)}|${tmax}`;
-  console.log([
+  emit_line([
     `╔${"═".repeat(clamp(cols - 2))}╗`,
     `║ ${chart.colored(title)} ║`,
     `╚${"═".repeat(clamp(cols - 2))}╝`,

@@ -21,6 +21,7 @@ import { BROADCAST, type CommandResult, DRY_RUN, failure } from "./types.ts";
 import { blockRange } from "../function/block-range.ts";
 import { blockSearch } from "../contract/scan/block-search.ts";
 import { list_options } from "./tool/completions.ts";
+import { emit_record } from "./tool/stream-output.ts";
 import { my, positionOf } from "./tool/position-of.ts";
 
 /**
@@ -100,7 +101,7 @@ async function execute_watch_all(
     );
     for (const ev_log of event_logs as ethers.EventLog[]) {
       const [index, util_wad, stamp] = ev_log.args ?? [0n, 0n, 0n];
-      console.log(JSON.stringify({
+      emit_record({
         id: uuidv5(JSON.stringify(ev_log)),
         filter: "Reindex",
         ...index_log(index),
@@ -110,7 +111,7 @@ async function execute_watch_all(
         token: x(token),
         mode,
         log: ev_log,
-      }));
+      });
     }
   }
   return [
@@ -155,7 +156,7 @@ async function execute_watch_in(
   );
   for (const ev_log of event_logs as ethers.EventLog[]) {
     const [index, util_wad, stamp] = ev_log.args ?? [0n, 0n, 0n];
-    console.log(JSON.stringify({
+    emit_record({
       id: uuidv5(JSON.stringify(ev_log)),
       filter: "Reindex",
       ...index_log(index),
@@ -165,7 +166,7 @@ async function execute_watch_in(
       token: x(token),
       mode,
       log: ev_log,
-    }));
+    });
   }
   return [
     [my(symbol, mode), JSON.stringify(range)],
@@ -208,7 +209,7 @@ async function execute_watch(
       ev,
     ) => {
       try {
-        console.log(JSON.stringify({
+        emit_record({
           id: uuidv5(JSON.stringify(ev.log)),
           filter: ev.filter,
           ...index_log(index),
@@ -218,7 +219,7 @@ async function execute_watch(
           token: x(token),
           mode,
           log: ev.log,
-        }));
+        });
       } catch (e) {
         console.error(e);
       }

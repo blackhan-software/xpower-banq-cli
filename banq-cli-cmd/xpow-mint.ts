@@ -15,6 +15,7 @@ import { discover, resolve_arg_token } from "../env/registry.ts";
 import type { BanqArgs } from "../banq-cli/cli-args.ts";
 import { type CommandResult, DRY_RUN } from "./types.ts";
 import { list_options } from "./tool/completions.ts";
+import { emit_line, emit_record } from "./tool/stream-output.ts";
 import { NonceBatch, type NonceData } from "./tool/nonce-batch.ts";
 
 /**
@@ -106,7 +107,7 @@ function log(
   const amount = group.reduce((sum, data) => sum + data.amount, 0);
   const { to, interval, block_hash, now } = group[0];
   if (args.json) {
-    console.log(JSON.stringify({
+    emit_record({
       amount,
       nonces,
       to,
@@ -114,18 +115,19 @@ function log(
       block_hash,
       hashes,
       now,
-    }));
+    });
   } else {
-    console.log(
-      `[ ⚡ ]`,
-      zip([
-        ["amount", amount],
-        ["nonces", nonces.join(",")],
-        ["to", to],
-        ["interval", interval],
-        ["block-hash", block_hash],
-        ["now", now],
-      ]),
+    emit_line(
+      `[ ⚡ ] ${
+        zip([
+          ["amount", amount],
+          ["nonces", nonces.join(",")],
+          ["to", to],
+          ["interval", interval],
+          ["block-hash", block_hash],
+          ["now", now],
+        ])
+      }`,
     );
   }
 }

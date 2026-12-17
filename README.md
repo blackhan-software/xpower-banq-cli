@@ -106,6 +106,11 @@ banq <command> <argument(s)> [--option(s)]
   `{"ok":false,"error":"..."}` in the result array.
 - Exit codes: `0` on success, `1` for failed commands or argument errors, `2` for
   network/config resolution errors.
+- Streaming commands emit line-delimited output directly: `--watch` variants and
+  `reindex`/`retwap`/`track-position` watchers write one JSON object per event (NDJSON);
+  `xpow-mine` and `xpow-mint` stream records (`--json` emits JSON lines, otherwise
+  `[ ⚡ ] key=value ...` lines). Streaming diagnostics go to stderr; pass `--no-progress`
+  (`-P`) when piping. `--verbose`-style prefixes are not added to streamed lines.
 
 ### Position Management
 

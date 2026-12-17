@@ -21,6 +21,7 @@ import { discover, resolve_arg_token } from "../env/registry.ts";
 import type { BanqArgs } from "../banq-cli/cli-args.ts";
 import { type CommandResult, DRY_RUN } from "./types.ts";
 import { list_options } from "./tool/completions.ts";
+import { emit_line, emit_record } from "./tool/stream-output.ts";
 
 /**
  * xpow-mine [$XPOW] [--options]
@@ -75,7 +76,7 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
       callback: (nonce, zeros, hash) => {
         const now = new Date();
         if (args.json) {
-          console.log(JSON.stringify({
+          emit_record({
             amount: amount_of(zeros),
             nonce: hex(nonce),
             to: x(bito),
@@ -83,19 +84,20 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
             block_hash,
             hash: hexlify(hash),
             now: now.toISOString(),
-          }));
+          });
         } else {
-          console.log(
-            `[ ⚡ ]`,
-            zip([
-              ["amount", amount_of(zeros)],
-              ["nonce", hex(nonce)],
-              ["to", y(bito)],
-              ["interval", Number(interval)],
-              ["block-hash", hex(block_hash, 64, 4)],
-              ["hash", hex(hexlify(hash), 64, 8)],
-              ["now", now.toISOString()],
-            ]),
+          emit_line(
+            `[ ⚡ ] ${
+              zip([
+                ["amount", amount_of(zeros)],
+                ["nonce", hex(nonce)],
+                ["to", y(bito)],
+                ["interval", Number(interval)],
+                ["block-hash", hex(block_hash, 64, 4)],
+                ["hash", hex(hexlify(hash), 64, 8)],
+                ["now", now.toISOString()],
+              ])
+            }`,
           );
         }
       },
