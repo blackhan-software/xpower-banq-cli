@@ -3,6 +3,7 @@ import { discover, resolve_token } from "../env/registry.ts";
 import { addressOf } from "../function/address.ts";
 import type { RunVersion } from "../arg/types.ts";
 import type { BanqArgs } from "../banq-cli/cli-args.ts";
+import { parseProviderUrls } from "../arg/opt-provider-url.ts";
 
 /** Anvil default mnemonic account #0 */
 const ACCOUNT_KEY =
@@ -13,6 +14,14 @@ const ACCOUNT_ADDR = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
 const ACCOUNT1_KEY =
   "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d";
 const ACCOUNT1_ADDR = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8";
+
+/** Public Fuji endpoints used when no PROVIDER_URL is configured. */
+const DEFAULT_FORK_URLS = [
+  "https://avalanche-fuji-c-chain-rpc.publicnode.com",
+  "https://api.avax-test.network/ext/bc/C/rpc",
+];
+const READY_TIMEOUT_MS = 15_000;
+const READY_POLL_MS = 100;
 
 /**
  * Check if Anvil (from Foundry) is available on the system.
@@ -40,21 +49,81 @@ export type AnvilInstance = {
   rpc: (method: string, params?: unknown[]) => Promise<unknown>;
 };
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function fork_urls(): string[] {
+  const override = Deno.env.get("ANVIL_FORK_URL");
+  const raw = override ?? Deno.env.get("PROVIDER_URL");
+  if (raw === undefined || raw.trim() === "") {
+    return [...DEFAULT_FORK_URLS];
+  }
+  try {
+    return parseProviderUrls(raw);
+  } catch (e) {
+    throw new Error(
+      `invalid fork URL configuration: ${
+        e instanceof Error ? e.message : String(e)
+      }`,
+    );
+  }
+}
+
+async function healthy_fork_urls(urls: string[]): Promise<string[]> {
+  const healthy: string[] = [];
+  for (const candidate of urls) {
+    if (!candidate.startsWith("http://") && !candidate.startsWith("https://")) {
+      healthy.push(candidate);
+      continue;
+    }
+    try {
+      const res = await fetch(candidate, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          method: "eth_chainId",
+          params: [],
+          id: 1,
+        }),
+        signal: AbortSignal.timeout(5_000),
+      });
+      if (!res.ok) continue;
+      const json = await res.json();
+      if (typeof json.result === "string") healthy.push(candidate);
+    } catch {
+      // unhealthy endpoint, try the next one
+    }
+  }
+  if (healthy.length === 0) {
+    throw new Error(
+      `no healthy fork RPC endpoint: ${urls.join(", ")}`,
+    );
+  }
+  return healthy;
+}
+
 /**
- * Spawn an Anvil instance forking Fuji testnet.
+ * Spawn an Anvil instance forking the configured RPC endpoint(s).
  * Returns helpers for test setup/teardown.
  */
 export async function startAnvil(): Promise<AnvilInstance> {
   const port = 10000 + Math.floor(Math.random() * 50000);
-  const rpcUrl = Deno.env.get("PROVIDER_URL") ??
-    "https://api.avax-test.network/ext/bc/C/rpc";
+  const urls = await healthy_fork_urls(fork_urls());
   const cmd = new Deno.Command("anvil", {
     args: [
-      "--fork-url",
-      rpcUrl,
+      ...urls.flatMap((fork_url) => ["--fork-url", fork_url]),
       "--port",
       `${port}`,
       "--silent",
+      "--no-fork-node-info",
+      "--retries",
+      "3",
+      "--timeout",
+      "15000",
+      "--fork-retry-backoff",
+      "500",
     ],
     stdout: "piped",
     stderr: "piped",
@@ -62,8 +131,56 @@ export async function startAnvil(): Promise<AnvilInstance> {
   const child = cmd.spawn();
   const url = `http://127.0.0.1:${port}`;
 
-  // Wait for Anvil to be ready
-  for (let i = 0; i < 60; i++) {
+  const exit_state: { status: Deno.CommandStatus | null } = { status: null };
+  void child.status.then((status) => {
+    exit_state.status = status;
+  });
+
+  const decoder = new TextDecoder();
+  let stderr_text = "";
+  const stderr_drain = (async () => {
+    const reader = child.stderr.getReader();
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        stderr_text += decoder.decode(value, { stream: true });
+      }
+    } catch {
+      // stream closed during teardown
+    }
+  })();
+  const stdout_drain = (async () => {
+    const reader = child.stdout.getReader();
+    try {
+      while (true) {
+        const { done } = await reader.read();
+        if (done) break;
+      }
+    } catch {
+      // stream closed during teardown
+    }
+  })();
+
+  const stop = () => {
+    try {
+      child.kill("SIGTERM");
+    } catch {
+      // already stopped
+    }
+  };
+
+  const ready_deadline = Date.now() + READY_TIMEOUT_MS;
+  let ready = false;
+  while (Date.now() < ready_deadline) {
+    if (exit_state.status !== null) {
+      await Promise.all([stderr_drain, stdout_drain]);
+      const details = stderr_text.trim();
+      throw new Error(
+        `anvil exited before becoming ready (code ${exit_state.status.code}, signal ${exit_state.status.signal})` +
+          (details === "" ? "" : `:\n${details}`),
+      );
+    }
     try {
       const res = await fetch(url, {
         method: "POST",
@@ -74,13 +191,26 @@ export async function startAnvil(): Promise<AnvilInstance> {
           params: [],
           id: 1,
         }),
+        signal: AbortSignal.timeout(1_000),
       });
       const json = await res.json();
-      if (json.result) break;
+      if (json.result) {
+        ready = true;
+        break;
+      }
     } catch {
       // not ready yet
     }
-    await new Promise((r) => setTimeout(r, 500));
+    await sleep(READY_POLL_MS);
+  }
+  if (!ready) {
+    stop();
+    await Promise.race([stderr_drain, sleep(500)]);
+    const details = stderr_text.trim();
+    throw new Error(
+      `anvil did not become ready within ${READY_TIMEOUT_MS}ms` +
+        (details === "" ? "" : `:\n${details}`),
+    );
   }
 
   const rpc = async (
@@ -155,14 +285,6 @@ export async function startAnvil(): Promise<AnvilInstance> {
     throw new Error(
       `Could not set balance for ${symbol} — no matching storage slot found`,
     );
-  };
-
-  const stop = () => {
-    try {
-      child.kill("SIGTERM");
-    } catch {
-      // already stopped
-    }
   };
 
   return { url, stop, accounts, makeArgs, fundToken, rpc };

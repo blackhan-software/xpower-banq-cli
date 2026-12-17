@@ -1,6 +1,8 @@
 # Avalanche Testnet [Fuji] — banq config
 provider:
-  urls: ["https://api.avax-test.network/ext/bc/C/rpc"]
+  urls:
+    - "https://avalanche-fuji-c-chain-rpc.publicnode.com"
+    - "https://api.avax-test.network/ext/bc/C/rpc"
 contract_run: v11c
 contracts:
   caps:

@@ -2,6 +2,7 @@ import { assertEquals } from "@std/assert";
 import type { BanqArgs } from "../../banq-cli/cli-args.ts";
 import { cli_next } from "../../banq-cli/cli-router.ts";
 import { ANVIL_AVAILABLE, startAnvil } from "../anvil.ts";
+import { assert_result } from "../result.ts";
 
 const OPTS = {
   permissions: { env: true, net: true, run: true },
@@ -24,12 +25,7 @@ Deno.test("banq -Y -p P000 [health-of, account#0]", {
     const next = await cli_next(args as BanqArgs);
     assertEquals(next.value![0], "health-of");
     // Result is [false] (no positions) or structured data
-    const result = next.value![2][0];
-    assertEquals(
-      typeof result === "boolean" || result === null ||
-        typeof result === "string",
-      true,
-    );
+    assert_result(next.value![2][0]);
   } finally {
     anvil.stop();
   }
@@ -50,12 +46,7 @@ Deno.test("banq -Y --json -p P000 [health-of, account#0]", {
     });
     const next = await cli_next(args as BanqArgs);
     assertEquals(next.value![0], "health-of");
-    const result = next.value![2][0];
-    assertEquals(
-      typeof result === "boolean" || result === null ||
-        typeof result === "string",
-      true,
-    );
+    assert_result(next.value![2][0]);
   } finally {
     anvil.stop();
   }

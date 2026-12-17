@@ -2,6 +2,7 @@ import { assertEquals } from "@std/assert";
 import type { BanqArgs } from "../../banq-cli/cli-args.ts";
 import { cli_next } from "../../banq-cli/cli-router.ts";
 import { ANVIL_AVAILABLE, startAnvil } from "../anvil.ts";
+import { assert_result } from "../result.ts";
 
 const OPTS = {
   permissions: { env: true, net: true, run: true },
@@ -50,12 +51,7 @@ Deno.test("banq -Y -p P000 supply APOW, borrow XPOW, settle XPOW", {
     const settleNext = await cli_next(settleArgs as BanqArgs);
     assertEquals(settleNext.value![0], "settle");
     assertEquals(settleNext.value![1], [1.0, "XPOW"]);
-    const settleResult = settleNext.value![2][0];
-    assertEquals(
-      typeof settleResult === "boolean" || settleResult === null ||
-        typeof settleResult === "string",
-      true,
-    );
+    assert_result(settleNext.value![2][0]);
   } finally {
     anvil.stop();
   }

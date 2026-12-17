@@ -2,6 +2,7 @@ import { assertEquals } from "@std/assert";
 import type { BanqArgs } from "../../banq-cli/cli-args.ts";
 import { cli_next } from "../../banq-cli/cli-router.ts";
 import { ANVIL_AVAILABLE, startAnvil } from "../anvil.ts";
+import { assert_result } from "../result.ts";
 
 const OPTS = {
   permissions: { env: true, net: true, run: true },
@@ -62,13 +63,7 @@ Deno.test("banq -Y -p P000 liquidate unhealthy position", {
     });
     const liquidateNext = await cli_next(liquidateArgs as BanqArgs);
     assertEquals(liquidateNext.value![0], "liquidate");
-    // Result is [true] on success, [null] or [reason] on revert
-    const result = liquidateNext.value![2][0];
-    assertEquals(
-      typeof result === "boolean" || result === null ||
-        typeof result === "string",
-      true,
-    );
+    assert_result(liquidateNext.value![2][0]);
   } finally {
     anvil.stop();
   }

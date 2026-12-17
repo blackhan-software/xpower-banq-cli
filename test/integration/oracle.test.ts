@@ -2,6 +2,7 @@ import { assertEquals } from "@std/assert";
 import type { BanqArgs } from "../../banq-cli/cli-args.ts";
 import { cli_next } from "../../banq-cli/cli-router.ts";
 import { ANVIL_AVAILABLE, startAnvil } from "../anvil.ts";
+import { assert_result } from "../result.ts";
 
 const OPTS = {
   permissions: { env: true, net: true, run: true },
@@ -25,12 +26,8 @@ Deno.test("banq -Y -o T000 [refresh, APOW, XPOW]", {
     const next = await cli_next(args as BanqArgs);
     assertEquals(next.value![0], "refresh");
     assertEquals(next.value![1], ["APOW", "XPOW"]);
-    // Result is [true] on success or [revert-reason] on failure
-    const result = next.value![2][0];
-    assertEquals(
-      typeof result === "boolean" || typeof result === "string",
-      true,
-    );
+    // Result is [true] on success or [CommandFailure] on failure
+    assert_result(next.value![2][0]);
   } finally {
     anvil.stop();
   }
@@ -58,12 +55,8 @@ Deno.test("banq -Y -o T000 [retwap, APOW, XPOW]", {
     // First two elements of args are source and target symbols
     assertEquals(next.value![1][0], "APOW");
     assertEquals(next.value![1][1], "XPOW");
-    // Result is [true], [revert-reason], or [percent-string]
-    const result = next.value![2][0];
-    assertEquals(
-      typeof result === "boolean" || typeof result === "string",
-      true,
-    );
+    // Result is [true], [CommandFailure], or [percent-string]
+    assert_result(next.value![2][0]);
   } finally {
     anvil.stop();
   }
