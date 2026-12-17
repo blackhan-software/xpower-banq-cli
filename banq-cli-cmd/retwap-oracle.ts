@@ -23,7 +23,7 @@ import {
   resolve_arg_token,
 } from "../env/registry.ts";
 import type { RunVersion } from "../arg/types.ts";
-import { BROADCAST, type CommandResult, DRY_RUN } from "./types.ts";
+import { BROADCAST, type CommandResult, DRY_RUN, failure } from "./types.ts";
 
 import { blockRange } from "../function/block-range.ts";
 import { blockSearch } from "../contract/scan/block-search.ts";
@@ -301,11 +301,17 @@ async function execute(
   const FEED = new ethers.Contract(x(feed), FEED_ABI, signer);
   const lhs = await lhsQuote(ORACLE, { amount, source, target });
   if (lhs.length == 3 && ethers.isCallException(lhs[2])) {
-    return [[source_symbol, target_symbol], [revertReason(lhs[2])]];
+    return [
+      [source_symbol, target_symbol],
+      [failure(revertReason(lhs[2]))],
+    ];
   }
   const rhs = await rhsQuote(FEED, { amount });
   if (rhs.length == 3 && ethers.isCallException(rhs[2])) {
-    return [[source_symbol, target_symbol], [revertReason(rhs[2])]];
+    return [
+      [source_symbol, target_symbol],
+      [failure(revertReason(rhs[2]))],
+    ];
   }
   const rel_delta = relDelta(lhs, rhs);
   if (!refreshed) {
@@ -326,7 +332,10 @@ async function execute(
       await ORACLE.retwap(x(source), x(target), opt_gas(args));
     } catch (e) {
       if (isCallException(e)) {
-        return [[source_symbol, target_symbol], [revertReason(e)]];
+        return [
+          [source_symbol, target_symbol],
+          [failure(revertReason(e))],
+        ];
       }
       throw e;
     }

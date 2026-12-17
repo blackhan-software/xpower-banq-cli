@@ -1,6 +1,6 @@
 import { type ethers, isCallException } from "ethers";
 import { assert } from "../../function/assert.ts";
-import type { CommandResult } from "../types.ts";
+import { type CommandResult, failure } from "../types.ts";
 
 /**
  * @returns the owner address of the APOW contract, or a CommandResult on revert
@@ -15,7 +15,7 @@ export async function fetch_owner(
     return { owner };
   } catch (e) {
     if (isCallException(e)) {
-      return [[symbol], [e.reason]];
+      return [[symbol], [failure(e.reason)]];
     }
     throw e;
   }

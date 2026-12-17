@@ -13,7 +13,7 @@ import type { BanqArgs } from "../banq-cli/cli-args.ts";
 import { addressOf as x } from "../function/address.ts";
 import { wallet } from "../wallet/index.ts";
 import { discover, resolve_arg_token } from "../env/registry.ts";
-import { type CommandResult, DRY_RUN } from "./types.ts";
+import { type CommandResult, DRY_RUN, failure } from "./types.ts";
 
 import { list_options } from "./tool/completions.ts";
 import { plot } from "./tool/rates-plot.ts";
@@ -101,7 +101,7 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
     return [[symbol], rates.map((usbt) => JSON.stringify(usbt))];
   } catch (e) {
     if (isCallException(e)) {
-      return [[symbol], [e.reason]];
+      return [[symbol], [failure(e.reason ?? e.shortMessage)]];
     }
     throw e;
   }

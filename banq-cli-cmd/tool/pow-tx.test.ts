@@ -1,6 +1,7 @@
 import { assertEquals, assertRejects } from "@std/assert";
 import { AbiCoder, id, makeError } from "ethers";
 import { pow_send } from "./pow-tx.ts";
+import { CommandFailure } from "../types.ts";
 
 function callException(reason: string) {
   return makeError("revert", "CALL_EXCEPTION", {
@@ -92,7 +93,8 @@ Deno.test("pow_send: CALL_EXCEPTION returns reason", async () => {
     timeout: 1000,
     gas: {},
   });
-  assertEquals(result, "pool paused");
+  assertEquals(result instanceof CommandFailure, true);
+  assertEquals((result as CommandFailure).reason, "pool paused");
 });
 /**
  * @group pow_send: non-call-exception

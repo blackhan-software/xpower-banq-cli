@@ -16,7 +16,7 @@ import { uuidv5 } from "../function/uuidv5.ts";
 import { wallet } from "../wallet/index.ts";
 import { discover_pools, resolve_arg_token } from "../env/registry.ts";
 import type { Argument } from "./types.ts";
-import { BROADCAST, type CommandResult, DRY_RUN } from "./types.ts";
+import { BROADCAST, type CommandResult, DRY_RUN, failure } from "./types.ts";
 
 import { blockRange } from "../function/block-range.ts";
 import { blockSearch } from "../contract/scan/block-search.ts";
@@ -254,7 +254,7 @@ async function execute(
     await POSITION.reindex(opt_gas(args));
   } catch (e) {
     if (isCallException(e)) {
-      return [[my(symbol, mode)], [e.reason]];
+      return [[my(symbol, mode)], [failure(e.reason ?? e.shortMessage)]];
     }
     throw e;
   }
@@ -274,7 +274,9 @@ async function resolve_position(
     assert(isAddress(position), "invalid address");
     return { position: position as string };
   } catch (e) {
-    if (isCallException(e)) return [error_args, [e.reason]];
+    if (isCallException(e)) {
+      return [error_args, [failure(e.reason ?? e.shortMessage)]];
+    }
     throw e;
   }
 }

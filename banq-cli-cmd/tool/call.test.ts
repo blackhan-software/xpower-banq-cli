@@ -1,7 +1,7 @@
 import { assertEquals, assertRejects } from "@std/assert";
 import { makeError } from "ethers";
 import { call } from "./call.ts";
-import { BROADCAST } from "../types.ts";
+import { BROADCAST, CommandFailure } from "../types.ts";
 
 function callException(reason: string) {
   return makeError("revert", "CALL_EXCEPTION", {
@@ -35,7 +35,11 @@ Deno.test("call: CALL_EXCEPTION returns [args, [reason]]", async () => {
     () => Promise.reject(callException("insufficient balance")),
     [1.0, "APOW"],
   );
-  assertEquals(result, [[1.0, "APOW"], ["insufficient balance"]]);
+  const [args, results] = result;
+  assertEquals(args, [1.0, "APOW"]);
+  assertEquals(results.length, 1);
+  assertEquals(results[0] instanceof CommandFailure, true);
+  assertEquals((results[0] as CommandFailure).reason, "insufficient balance");
 });
 Deno.test("call: CALL_EXCEPTION with null reason", async () => {
   const err = makeError("revert", "CALL_EXCEPTION", {
@@ -53,7 +57,10 @@ Deno.test("call: CALL_EXCEPTION with null reason", async () => {
     () => Promise.reject(err),
     ["XPOW"],
   );
-  assertEquals(result, [["XPOW"], [null]]);
+  const [args, results] = result;
+  assertEquals(args, ["XPOW"]);
+  assertEquals(results[0] instanceof CommandFailure, true);
+  assertEquals((results[0] as CommandFailure).reason, "transaction failed");
 });
 /**
  * @group call: non-call-exception

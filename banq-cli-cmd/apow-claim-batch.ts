@@ -15,7 +15,7 @@ import { wallet } from "../wallet/index.ts";
 import { discover, resolve_arg_token } from "../env/registry.ts";
 
 import type { BanqArgs } from "../banq-cli/cli-args.ts";
-import { BROADCAST, type CommandResult, DRY_RUN } from "./types.ts";
+import { BROADCAST, type CommandResult, DRY_RUN, failure } from "./types.ts";
 import { list_options } from "./tool/completions.ts";
 
 import { pow } from "../pow/index.ts";
@@ -90,7 +90,7 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
     await tx?.wait(1, opt_timeout(args));
   } catch (e) {
     if (isCallException(e)) {
-      return [[symbol], [e.reason ?? e.shortMessage]];
+      return [[symbol], [failure(e.reason ?? e.shortMessage)]];
     }
     throw e;
   }

@@ -1,6 +1,6 @@
 import { isCallException } from "ethers";
 import type { Argument } from "../../arg/types.ts";
-import { BROADCAST, type CommandResult } from "../types.ts";
+import { BROADCAST, type CommandResult, failure } from "../types.ts";
 
 export async function call(
   fn: () => Promise<unknown>,
@@ -10,7 +10,7 @@ export async function call(
     await fn();
   } catch (e) {
     if (isCallException(e)) {
-      return [args, [e.reason]];
+      return [args, [failure(e.reason)]];
     }
     throw e;
   }

@@ -1,10 +1,11 @@
 import { type ethers, isCallException, MaxUint256 } from "ethers";
 import type { GasOptions } from "../../arg/opt-gas.ts";
+import { type CommandFailure, failure } from "../types.ts";
 
 /**
  * Approve token allowance if current allowance is insufficient.
  *
- * @returns null on success, or the revert reason string on failure
+ * @returns null on success, or the failure on failure
  */
 export async function approve(
   token: ethers.Contract,
@@ -12,7 +13,7 @@ export async function approve(
   value: bigint,
   account: string,
   gas: GasOptions,
-) {
+): Promise<CommandFailure | null> {
   const allowance = await token.allowance(account, spender);
   if (value > allowance) {
     try {
@@ -20,7 +21,7 @@ export async function approve(
       await tx.wait(1);
     } catch (e) {
       if (isCallException(e)) {
-        return e.reason;
+        return failure(e.reason ?? e.shortMessage);
       }
       throw e;
     }

@@ -95,6 +95,16 @@ banq --help
 banq <command> <argument(s)> [--option(s)]
 ```
 
+### Output & Exit Codes
+
+- Human output prints `<command> <args> [OK]` on success, `[!!]` for a dry run, and
+  `[!! <reason>]` when a broadcast/call fails.
+- `--json` prints one valid JSON array per result. Boolean results map to `"OK"`/`"!!"`,
+  JSON string results are embedded as JSON values, and failures are encoded as
+  `{"ok":false,"error":"..."}` in the result array.
+- Exit codes: `0` on success, `1` for failed commands or argument errors, `2` for
+  network/config resolution errors.
+
 ### Position Management
 
 💸 Supply `APOW` tokens: into `pool=P000`

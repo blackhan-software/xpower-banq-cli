@@ -15,7 +15,7 @@ import {
   read_position_balances,
 } from "../contract/read/position.ts";
 import { wallet } from "../wallet/index.ts";
-import { type CommandResult, DRY_RUN } from "./types.ts";
+import { type CommandResult, DRY_RUN, failure } from "./types.ts";
 import { list_options } from "./tool/completions.ts";
 import { mapBy } from "../function/map-by.ts";
 
@@ -82,7 +82,7 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
     return [[x(user)], [JSON.stringify(positions_map)]];
   } catch (e) {
     if (isCallException(e)) {
-      return [[x(user)], [e.reason]];
+      return [[x(user)], [failure(e.reason ?? e.shortMessage)]];
     }
     throw e;
   }

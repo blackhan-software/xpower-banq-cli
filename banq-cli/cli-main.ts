@@ -1,8 +1,4 @@
-import {
-  ArgumentError,
-  type CommandResult,
-  type Result,
-} from "../banq-cli-cmd/types.ts";
+import { ArgumentError, type CommandResult } from "../banq-cli-cmd/types.ts";
 
 import * as process from "node:process";
 import { resolve_network } from "../cfg/network.ts";
@@ -12,6 +8,11 @@ import pkg from "../package.json" with { type: "json" };
 import type { Command } from "./cli-types.ts";
 import { type BanqArgs, parse } from "./cli-args.ts";
 import { cli_banq } from "./cli-router.ts";
+import {
+  format_json_result,
+  format_text_result,
+  has_failure,
+} from "./cli-output.ts";
 
 import "../function/json.ts"; // JSON.stringify for bigints
 
@@ -116,17 +117,24 @@ if (import.meta.main) {
   if (spinner) args.spinner = spinner;
   spinner?.start();
   try {
+    let failed = false;
     for await (const item of cli_banq(args)) {
       spinner?.stop(true);
+      if (has_failure(item[2])) failed = true;
       console_log(item, args);
       spinner?.start();
     }
+    if (failed) Deno.exitCode = 1;
   } catch (e) {
+    spinner?.stop(true);
     if (e instanceof ArgumentError) {
       console.error(e.message);
       Deno.exit(1);
     }
-    throw e;
+    console.error(
+      `banq: ${e instanceof Error ? e.message : String(e)}`,
+    );
+    Deno.exit(1);
   } finally {
     spinner?.stop(true);
   }
@@ -138,24 +146,12 @@ function console_log(
   const sep = cmd_args.length > 0 ? " " : "";
   for (const result of results) {
     if (args.json) {
-      console.log(json(result));
+      console.log(format_json_result(result));
     } else if (typeof result === "string" && result.includes("\n")) {
       console.log(result);
     } else {
       const cmd_text = `${cmd}${sep}${cmd_args.join(" ")}`;
-      console.log(`${cmd_text} ${text(result)}`);
+      console.log(`${cmd_text} ${format_text_result(result)}`);
     }
   }
-}
-function json(result: Result) {
-  if (result) {
-    return `[${typeof result === "string" ? result : '"OK"'}]`;
-  }
-  return '["!!"]';
-}
-function text(result: Result) {
-  if (result) {
-    return `[${typeof result === "string" ? result : "OK"}]`;
-  }
-  return "[!!]";
 }
