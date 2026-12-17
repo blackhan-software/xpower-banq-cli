@@ -113,9 +113,9 @@ Deno.test("mcp: get_position aggregates pools with bounded concurrency", async (
     async (client) => {
       const data = await call_tool(client, "get_position", {
         user: addr(USER),
-      });
+      }) as { pools: Array<{ pool: string; tokens: unknown[] }> };
       assertEquals(
-        data.pools.map((pool: any) => pool.pool),
+        data.pools.map((pool) => pool.pool),
         ["P000", "P001", "P002", "P003", "P004", "P005", "P006"],
       );
       assertEquals(provider.tokens_calls, 7);
@@ -185,7 +185,10 @@ Deno.test("mcp: get_position timeout reports active aggregate stages", async () 
         await provider.hit;
         const result = await pending;
         assert(result.isError);
-        const body = result.structuredContent as Record<string, any>;
+        const body = result.structuredContent as {
+          reason: string;
+          message: string;
+        };
         assertEquals(body.reason, "timeout");
         assert(
           String(body.message).includes("get_position aggregate read exceeded"),

@@ -414,6 +414,22 @@ Deno.test("mcp roles index: deploy lookup failure backs off and recovers", async
   }
 });
 
+type ListRolesData = {
+  status: string;
+  partial: boolean;
+  reason?: string;
+  truncated: boolean;
+  roles: unknown[] | null;
+  limits: {
+    roles: number;
+    members: number;
+    targets: number;
+    functions: number;
+  };
+  scan: { deploy_block: number | null; deploy_block_reason?: string };
+  last_error: { reason: string; message: string } | null;
+};
+
 Deno.test("mcp roles index: list_roles distinguishes deploy unknown and keeps error state", async () => {
   const provider = new FlakyDeployProvider(100, 1_000);
   const ctx = context({
@@ -431,14 +447,14 @@ Deno.test("mcp roles index: list_roles distinguishes deploy unknown and keeps er
     ctx.roles_index.start();
     await wait_for(() => ctx.roles_index.snapshot().last_error !== null);
     const out = await list_roles(ctx, {});
-    const data = out.structured as Record<string, any>;
+    const data = out.structured as ListRolesData;
     assertEquals(data.status, "partial");
     assertEquals(data.partial, true);
     assertEquals(data.reason, "deploy_block_unknown");
     assertEquals(data.scan.deploy_block, null);
     assertEquals(data.scan.deploy_block_reason, "deploy_block_unknown");
-    assertEquals(data.last_error.reason, "rpc_unavailable");
-    assert(String(data.last_error.message).includes("service unavailable"));
+    assertEquals(data.last_error?.reason, "rpc_unavailable");
+    assert(String(data.last_error?.message).includes("service unavailable"));
   } finally {
     ctx.destroy();
   }
@@ -473,11 +489,11 @@ Deno.test("mcp roles index: list_roles marks capped role output as truncated", a
     ctx.roles_index.start();
     await wait_for(() => ctx.roles_index.snapshot().status === "ready");
     const out = await list_roles(ctx, {});
-    const data = out.structured as Record<string, any>;
+    const data = out.structured as ListRolesData;
     assertEquals(data.status, "ready");
     assertEquals(data.partial, false);
     assertEquals(data.truncated, true);
-    assertEquals(data.roles.length, 256);
+    assertEquals(data.roles?.length, 256);
     assertEquals(data.limits, {
       roles: 256,
       members: 256,
