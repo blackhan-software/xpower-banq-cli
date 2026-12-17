@@ -473,8 +473,13 @@ justified them (P000, v11c, mainnet):
   `from_block`/`to_block`/`window` are view filters over already-indexed
   coverage and never trigger a synchronous replay. The server still works when
   `banq acma` has never been run; it bootstraps from scratch in the background.
-  Because the default binary keeps `--allow-read` and no `--allow-write`, the
-  MCP index is in-memory and does not write a cache.
+  Deploy-block lookup failures retain `last_error` and retry with backoff;
+  `list_roles` reports `deploy_block_unknown` rather than an unexplained
+  `partial_coverage`, with distinct reasons for unindexed requested ranges and
+  incomplete backfill. Response rows are capped at 256 roles/members/targets/
+  functions and `limits`/`truncated` make any cap explicit. Because the default
+  binary keeps `--allow-read` and no `--allow-write`, the MCP index is
+  in-memory and does not write a cache.
 - **Errors.** Provider exhaustion maps to `reason: "rpc_unavailable"`,
   deadlines to `"timeout"`, and contract reverts to `"revert"` with decoded
   custom errors where the ABI provides them. Raw ethers payloads are clipped

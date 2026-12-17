@@ -21,6 +21,8 @@ export const DEFAULT_REFRESH_MS = 5 * 60_000;
 export const DEFAULT_CHUNK_BLOCKS = 2_000;
 /** Fast provisional window used before the deploy block is known. */
 export const DEFAULT_PROVISIONAL_WINDOW = 20_000;
+/** Initial delay before retrying a failed ACMA deploy-block lookup. */
+export const DEFAULT_DEPLOY_RETRY_MS = 30_000;
 /** Re-fetch a small overlap to absorb shallow reorgs. */
 const REORG_OVERLAP = 12;
 
@@ -60,6 +62,7 @@ export type RoleIndexOptions = {
   refresh_ms?: number;
   chunk_blocks?: number;
   provisional_window?: number;
+  deploy_retry_ms?: number;
   cache_loader?: CacheLoader;
   logger?: (message: string) => void;
 };
@@ -86,6 +89,7 @@ export class RoleIndex {
   private readonly refresh_ms: number;
   private chunk_blocks: number;
   private readonly provisional_window: number;
+  private readonly deploy_retry_ms: number;
   private readonly cache_loader: CacheLoader;
   private readonly logger: (message: string) => void;
 
@@ -100,6 +104,9 @@ export class RoleIndex {
   private initialized = false;
   private backfill_cursor: number | null = null;
   private backfill_target: number | null = null;
+  private deploy_error: RoleIndexFailure | null = null;
+  private deploy_failures = 0;
+  private deploy_retry_delay_ms = 0;
 
   private started = false;
   private stopped = false;
@@ -132,6 +139,10 @@ export class RoleIndex {
     this.chunk_blocks = options.chunk_blocks ?? DEFAULT_CHUNK_BLOCKS;
     this.provisional_window = options.provisional_window ??
       DEFAULT_PROVISIONAL_WINDOW;
+    this.deploy_retry_ms = Math.max(
+      1,
+      options.deploy_retry_ms ?? DEFAULT_DEPLOY_RETRY_MS,
+    );
     this.cache_loader = options.cache_loader ?? load_cache;
     this.logger = options.logger ?? log;
   }
@@ -208,7 +219,11 @@ export class RoleIndex {
       this.loop_running = false;
     }
     if (this.stopped || this.paused) return;
-    const delay = this.resume_queued ? 0 : this.refresh_ms;
+    const delay = this.resume_queued
+      ? 0
+      : this.deploy_retry_delay_ms > 0
+      ? Math.min(this.refresh_ms, this.deploy_retry_delay_ms)
+      : this.refresh_ms;
     this.resume_queued = false;
     this.timer = setTimeout(() => {
       this.timer = undefined;
@@ -294,9 +309,13 @@ export class RoleIndex {
         const deploy = await find_deploy_block(this.provider, this.acma_hex);
         if (this.stopped) return;
         this.deploy_block = deploy;
+        this.deploy_error = null;
+        this.deploy_failures = 0;
+        this.deploy_retry_delay_ms = 0;
         this.snapshot_value = {
           ...this.snapshot_value,
           deploy_block: deploy,
+          last_error: null,
           updated_at: new Date().toISOString(),
         };
         this.logger(
@@ -304,11 +323,34 @@ export class RoleIndex {
         );
       } catch (e) {
         if (!this.stopped) {
+          const at = new Date().toISOString();
+          const failure: RoleIndexFailure = {
+            reason: error_reason(e),
+            message: error_message(e),
+            at,
+          };
+          this.deploy_error = failure;
+          this.deploy_failures++;
+          this.deploy_retry_delay_ms = Math.min(
+            this.refresh_ms,
+            this.deploy_retry_ms *
+              (2 ** Math.min(this.deploy_failures - 1, 5)),
+          );
+          this.snapshot_value = {
+            ...this.snapshot_value,
+            status: this.snapshot_value.state === null ? "error" : "partial",
+            partial: true,
+            deploy_block: null,
+            last_error: failure,
+            updated_at: at,
+          };
           this.logger(
-            `ACMA deploy block lookup failed: ${error_message(e)}`,
+            `ACMA deploy block lookup failed: ${
+              error_message(e)
+            }; retrying in ${this.deploy_retry_delay_ms}ms`,
           );
         }
-        // Keep serving the provisional/cache snapshot; retry next cycle.
+        // Keep serving the provisional/cache snapshot; retry with backoff.
         return;
       }
     }
@@ -480,7 +522,7 @@ export class RoleIndex {
       deploy_block: this.deploy_block,
       events_count: this.events.size,
       state,
-      last_error: null,
+      last_error: this.deploy_error,
       updated_at: new Date().toISOString(),
     };
   }

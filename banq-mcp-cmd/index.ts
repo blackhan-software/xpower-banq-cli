@@ -219,7 +219,11 @@ export function register_tools(server: McpServerType, ctx: McpContext): void {
       `ACMA roles, members, targets and delays (optionally scoped to one pool). ` +
       `Served from a background-maintained index; while it warms up the result ` +
       `is explicitly flagged indexing/partial. Optional from_block/to_block/window ` +
-      `filter already-indexed coverage and never trigger a synchronous replay.`,
+      `filter already-indexed coverage and never trigger a synchronous replay. ` +
+      `Partial reasons distinguish requested_range_not_indexed, deploy_block_unknown ` +
+      `(with last_error retry state), backfill_incomplete and partial_coverage. ` +
+      `Response rows are capped at 256 roles, 256 members per role, 256 targets ` +
+      `and 256 functions per target; truncated=true when any cap applies.`,
     inputSchema: {
       pool: POOL.optional(),
       from_block: z.number().int().min(0).optional(),

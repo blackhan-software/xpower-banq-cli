@@ -8,7 +8,7 @@ import { McpError } from "./mcp-errors.ts";
 import { HolderIndex } from "./mcp-holders-index.ts";
 import { type EventContractManifest, EventSource } from "./mcp-events.ts";
 import { log } from "./mcp-log.ts";
-import { RoleIndex } from "./mcp-roles-index.ts";
+import { type CacheLoader, RoleIndex } from "./mcp-roles-index.ts";
 import { type RoutescanFetch, RoutescanHolderList } from "./mcp-routescan.ts";
 
 /** Per-tool deadline. `list_roles` opts into a longer one. */
@@ -59,6 +59,8 @@ export type ContextOptions = {
   roles_refresh_ms?: number;
   roles_chunk_blocks?: number;
   roles_provisional_window?: number;
+  roles_deploy_retry_ms?: number;
+  roles_cache_loader?: CacheLoader;
   routescan_api_key?: string;
   routescan_fetch?: RoutescanFetch;
   routescan_now?: () => number;
@@ -183,6 +185,8 @@ export function context(options: ContextOptions): McpContext {
     refresh_ms: options.roles_refresh_ms,
     chunk_blocks: options.roles_chunk_blocks,
     provisional_window: options.roles_provisional_window,
+    deploy_retry_ms: options.roles_deploy_retry_ms,
+    cache_loader: options.roles_cache_loader,
   });
   const destroy = () => {
     roles_index.stop();

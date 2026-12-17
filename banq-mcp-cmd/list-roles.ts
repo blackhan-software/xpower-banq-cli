@@ -15,6 +15,12 @@ const MAX_ROLES = 256;
 const MAX_MEMBERS = 256;
 const MAX_TARGETS = 256;
 const MAX_FUNCTIONS = 256;
+const LIMITS = {
+  roles: MAX_ROLES,
+  members: MAX_MEMBERS,
+  targets: MAX_TARGETS,
+  functions: MAX_FUNCTIONS,
+} as const;
 
 function lag_blocks(
   head: number | null,
@@ -68,6 +74,7 @@ export async function list_roles(
         stale: snap.stale,
         reason,
         truncated: false,
+        limits: LIMITS,
         scan: {
           from_block: snap.from_block,
           to_block: snap.indexed_to,
@@ -120,6 +127,7 @@ export async function list_roles(
         stale: snap.stale,
         reason: "requested_range_not_indexed",
         truncated: false,
+        limits: LIMITS,
         scan: {
           from_block: covered_from,
           to_block: covered_to,
@@ -146,12 +154,25 @@ export async function list_roles(
           e.block >= covered_from && e.block <= covered_to
         ),
       );
-  const partial = snap.partial || !range_covered ||
-    (deploy !== null ? covered_from > deploy : true);
+  const deploy_unknown = deploy === null;
+  const backfill_incomplete = deploy !== null && covered_from > deploy;
+  const partial = snap.partial || snap.stale || !range_covered ||
+    deploy_unknown || backfill_incomplete;
   const status = snap.stale ? "error" : partial ? "partial" : "ready";
   const range_reason = range_covered
     ? null
     : "requested_range_partially_indexed";
+  const reason = !partial
+    ? null
+    : !range_covered
+    ? "requested_range_partially_indexed"
+    : snap.stale
+    ? (snap.last_error?.reason ?? "stale")
+    : deploy_unknown
+    ? "deploy_block_unknown"
+    : backfill_incomplete
+    ? "backfill_incomplete"
+    : "partial_coverage";
   const names = target_names(state);
 
   const targets = [...state.targets.values()]
@@ -212,7 +233,7 @@ export async function list_roles(
   const text =
     `ACMA ${acma}: ${role_rows.length} role(s), ${target_rows.length} target(s) for ${scope} over blocks ${covered_from}..${covered_to}${
       partial
-        ? ` (partial; deploy=${
+        ? ` (partial; reason=${reason}; deploy=${
           deploy ?? "unknown"
         }; indexed=${coverage_from}..${coverage_to})`
         : ""
@@ -227,14 +248,16 @@ export async function list_roles(
       status,
       partial,
       stale: snap.stale,
-      reason: partial ? range_reason ?? "partial_coverage" : null,
+      reason,
       truncated,
+      limits: LIMITS,
       scan: {
         from_block: covered_from,
         to_block: covered_to,
         indexed_to: snap.indexed_to,
         head_block: snap.head_block,
         deploy_block: deploy,
+        deploy_block_reason: deploy_unknown ? "deploy_block_unknown" : null,
         lag_blocks: lag,
         range_covered,
         range_reason,

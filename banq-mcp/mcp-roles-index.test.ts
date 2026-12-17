@@ -55,6 +55,29 @@ class MutableProvider extends FixtureProvider {
   }
 }
 
+class FlakyDeployProvider extends MutableProvider {
+  fail_deploy_until: number;
+  deploy_calls = 0;
+
+  constructor(height = 100, fail_deploy_until = 0) {
+    super(height);
+    this.fail_deploy_until = fail_deploy_until;
+  }
+
+  override getCode(
+    address: string,
+    blockTag?: ethers.BlockTag,
+  ): Promise<string> {
+    if (address.toLowerCase() === addr(ACMA).toLowerCase()) {
+      this.deploy_calls++;
+      if (this.deploy_calls <= this.fail_deploy_until) {
+        return Promise.reject(new Error("service unavailable"));
+      }
+    }
+    return super.getCode(address, blockTag);
+  }
+}
+
 class RangeLimitedProvider extends MutableProvider {
   readonly limit: number;
   rejected = 0;
@@ -349,5 +372,119 @@ Deno.test("mcp roles index: pause mid-scan resumes and completes", async () => {
     assertEquals(index.snapshot().indexed_to, 1000);
   } finally {
     index.stop();
+  }
+});
+
+Deno.test("mcp roles index: deploy lookup failure backs off and recovers", async () => {
+  const provider = new FlakyDeployProvider(100, 2);
+  const logs: string[] = [];
+  const index = new RoleIndex({
+    provider,
+    chain_id: CHAIN_ID,
+    run: RUN,
+    registry: () => Promise.resolve(fixture_registry()),
+    chunk_blocks: 100,
+    refresh_ms: 60_000,
+    deploy_retry_ms: 5,
+    cache_loader: () => null,
+    logger: (message) => logs.push(message),
+  });
+  index.start();
+  try {
+    await wait_for(() => index.snapshot().last_error !== null);
+    const failed = index.snapshot();
+    assertEquals(failed.status, "partial");
+    assertEquals(failed.partial, true);
+    assertEquals(failed.deploy_block, null);
+    assertEquals(failed.last_error?.reason, "rpc_unavailable");
+    assert(failed.last_error?.message.includes("service unavailable"));
+    assert(failed.last_error?.at);
+
+    await wait_for(() => index.snapshot().status === "ready", 3_000);
+    const ready = index.snapshot();
+    assertEquals(ready.status, "ready");
+    assertEquals(ready.partial, false);
+    assertEquals(ready.deploy_block, 0);
+    assertEquals(ready.last_error, null);
+    assert(provider.deploy_calls >= 3);
+    assert(logs.some((line) => line.includes("retrying in 5ms")));
+    assert(logs.some((line) => line.includes("retrying in 10ms")));
+  } finally {
+    index.stop();
+  }
+});
+
+Deno.test("mcp roles index: list_roles distinguishes deploy unknown and keeps error state", async () => {
+  const provider = new FlakyDeployProvider(100, 1_000);
+  const ctx = context({
+    network: "testnet",
+    chain_id: CHAIN_ID,
+    run: RUN,
+    provider,
+    registry: () => Promise.resolve(fixture_registry()),
+    timeout_ms: 1_000,
+    roles_chunk_blocks: 100,
+    roles_refresh_ms: 60_000,
+    roles_deploy_retry_ms: 1_000,
+  });
+  try {
+    ctx.roles_index.start();
+    await wait_for(() => ctx.roles_index.snapshot().last_error !== null);
+    const out = await list_roles(ctx, {});
+    const data = out.structured as Record<string, any>;
+    assertEquals(data.status, "partial");
+    assertEquals(data.partial, true);
+    assertEquals(data.reason, "deploy_block_unknown");
+    assertEquals(data.scan.deploy_block, null);
+    assertEquals(data.scan.deploy_block_reason, "deploy_block_unknown");
+    assertEquals(data.last_error.reason, "rpc_unavailable");
+    assert(String(data.last_error.message).includes("service unavailable"));
+  } finally {
+    ctx.destroy();
+  }
+});
+
+Deno.test("mcp roles index: list_roles marks capped role output as truncated", async () => {
+  const events = Array.from({ length: 300 }, (_, i) => ({
+    block: 10 + i,
+    logIndex: i,
+    txHash: `0x${(i + 1).toString(16).padStart(64, "0")}`,
+    kind: "labeled" as const,
+    roleId: String(10 + i),
+    label: `ROLE_${i}_ROLE`,
+  }));
+  const cache: AcmaCacheData = {
+    chainId: CHAIN_ID,
+    acma: addr(ACMA),
+    fromBlock: 0,
+    toBlock: 100,
+    events,
+  };
+  const ctx = context({
+    network: "testnet",
+    chain_id: CHAIN_ID,
+    run: RUN,
+    provider: new FixtureProvider(fixture_handlers(), 100),
+    registry: () => Promise.resolve(fixture_registry()),
+    timeout_ms: 1_000,
+    roles_cache_loader: () => cache,
+  });
+  try {
+    ctx.roles_index.start();
+    await wait_for(() => ctx.roles_index.snapshot().status === "ready");
+    const out = await list_roles(ctx, {});
+    const data = out.structured as Record<string, any>;
+    assertEquals(data.status, "ready");
+    assertEquals(data.partial, false);
+    assertEquals(data.truncated, true);
+    assertEquals(data.roles.length, 256);
+    assertEquals(data.limits, {
+      roles: 256,
+      members: 256,
+      targets: 256,
+      functions: 256,
+    });
+  } finally {
+    ctx.destroy();
   }
 });
