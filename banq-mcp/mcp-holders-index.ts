@@ -8,7 +8,18 @@ import type { McpContext } from "./mcp-context.ts";
 import { error_message, error_reason } from "./mcp-errors.ts";
 import { log } from "./mcp-log.ts";
 import { scan_range } from "../contract/scan/log-scan.ts";
-import type { RawHolder } from "./mcp-routescan.ts";
+import type {
+  HolderIndexSnapshot,
+  TransferEvent,
+} from "./mcp-holders-model.ts";
+import {
+  apply_event,
+  decode_transfer,
+  empty_snapshot,
+  sorted_holders,
+  sum_holdings,
+  TRANSFER_TOPIC,
+} from "./mcp-holders-model.ts";
 
 /** Match the explorer cache freshness window for fallback refreshes. */
 export const DEFAULT_HOLDER_INDEX_REFRESH_MS = 180_000;
@@ -25,38 +36,16 @@ export const DEFAULT_HOLDER_INDEX_MAX_CONCURRENCY = 2;
 /** Background/prewarm scans allowed concurrently (reserves interactive room). */
 export const DEFAULT_HOLDER_INDEX_BACKGROUND_CONCURRENCY = 1;
 
-const TRANSFER_IFACE = new ethers.Interface([
-  "event Transfer(address indexed from, address indexed to, uint256 value)",
-]);
-const TRANSFER_TOPIC = TRANSFER_IFACE.getEvent("Transfer")!.topicHash;
 const TOTAL_SUPPLY_IFACE = new ethers.Interface([
   "function totalSupply() view returns (uint256)",
 ]);
 const ZERO_ADDRESS_RE = /^0x0{40}$/i;
 
-export type HolderIndexStatus = "idle" | "indexing" | "ready" | "error";
-
-export type HolderIndexFailure = {
-  reason: string;
-  message: string;
-  at: string;
-};
-
-export type HolderIndexSnapshot = {
-  address: string;
-  status: HolderIndexStatus;
-  partial: boolean;
-  stale: boolean;
-  from_block: number | null;
-  deploy_block: number | null;
-  indexed_to: number | null;
-  head_block: number | null;
-  holders: RawHolder[] | null;
-  holder_count: number | null;
-  total_supplied: string | null;
-  updated_at: string | null;
-  last_error: HolderIndexFailure | null;
-};
+export type {
+  HolderIndexFailure,
+  HolderIndexSnapshot,
+  HolderIndexStatus,
+} from "./mcp-holders-model.ts";
 
 export type HolderIndexOptions = {
   provider: ethers.AbstractProvider;
@@ -69,14 +58,6 @@ export type HolderIndexOptions = {
   background_concurrency?: number;
   now?: () => number;
   logger?: (message: string) => void;
-};
-
-type TransferEvent = {
-  key: string;
-  block: number;
-  from: string | null;
-  to: string | null;
-  value: bigint;
 };
 
 type TargetState = {
@@ -102,98 +83,6 @@ type TargetState = {
   last_requested_at: number;
   last_success_at: number | null;
 };
-
-function empty_snapshot(
-  address: string,
-  status: HolderIndexStatus,
-): HolderIndexSnapshot {
-  return {
-    address,
-    status,
-    partial: true,
-    stale: false,
-    from_block: null,
-    deploy_block: null,
-    indexed_to: null,
-    head_block: null,
-    holders: null,
-    holder_count: null,
-    total_supplied: null,
-    updated_at: null,
-    last_error: null,
-  };
-}
-
-function decode_transfer(log: ethers.Log): TransferEvent | null {
-  try {
-    const parsed = TRANSFER_IFACE.parseLog({
-      topics: log.topics as string[],
-      data: log.data,
-    });
-    if (parsed === null) return null;
-    const raw_from = String(parsed.args[0]);
-    const raw_to = String(parsed.args[1]);
-    const from = ZERO_ADDRESS_RE.test(raw_from)
-      ? null
-      : ethers.getAddress(raw_from);
-    const to = ZERO_ADDRESS_RE.test(raw_to) ? null : ethers.getAddress(raw_to);
-    const value = BigInt(parsed.args[2]);
-    if (value === 0n) return null;
-    const block = Number(log.blockNumber);
-    const index = Number(log.index ?? 0);
-    const tx = String(log.transactionHash ?? "");
-    return {
-      key: `${tx}:${index}`,
-      block,
-      from,
-      to,
-      value,
-    };
-  } catch {
-    return null;
-  }
-}
-
-function update_balance(
-  balances: Map<string, bigint>,
-  address: string,
-  delta: bigint,
-): void {
-  const next = (balances.get(address) ?? 0n) + delta;
-  if (next === 0n) {
-    balances.delete(address);
-  } else {
-    balances.set(address, next);
-  }
-}
-
-function apply_event(
-  balances: Map<string, bigint>,
-  event: TransferEvent,
-  sign: bigint,
-): void {
-  const value = event.value * sign;
-  if (event.from !== null) {
-    update_balance(balances, event.from, -value);
-  }
-  if (event.to !== null) {
-    update_balance(balances, event.to, value);
-  }
-}
-
-function sorted_holders(balances: Map<string, bigint>): RawHolder[] {
-  return [...balances.entries()]
-    .filter(([, quantity]) => quantity > 0n)
-    .map(([address, quantity]) => ({ address, quantity }))
-    .sort((a, b) => {
-      if (a.quantity !== b.quantity) return a.quantity > b.quantity ? -1 : 1;
-      return a.address.localeCompare(b.address);
-    });
-}
-
-function sum_holdings(holders: RawHolder[]): bigint {
-  return holders.reduce((sum, holder) => sum + holder.quantity, 0n);
-}
 
 /**
  * On-demand, in-memory holder index built from RPC `Transfer` logs.
