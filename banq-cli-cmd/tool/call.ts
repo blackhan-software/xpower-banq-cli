@@ -1,5 +1,6 @@
 import { isCallException } from "ethers";
 import type { Argument } from "../../arg/types.ts";
+import { revert_reason_of } from "../../contract/revert-reason.ts";
 import { BROADCAST, type CommandResult, failure } from "../types.ts";
 
 export async function call(
@@ -10,7 +11,7 @@ export async function call(
     await fn();
   } catch (e) {
     if (isCallException(e)) {
-      return [args, [failure(e.reason)]];
+      return [args, [failure(revert_reason_of(e))]];
     }
     throw e;
   }
