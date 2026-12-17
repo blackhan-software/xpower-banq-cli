@@ -4,7 +4,6 @@ import { ethers } from "ethers";
 import { opt_hd_path } from "../arg/opt-hd-path.ts";
 import { opt_provider_urls } from "../arg/opt-provider-url.ts";
 import { ProviderPool } from "../function/provider-pool.ts";
-import { LedgerSigner } from "./hw-ledger-signer.ts";
 
 import type { SignerAccount } from "./types.ts";
 export type { SignerAccount } from "./types.ts";
@@ -23,11 +22,9 @@ export async function wallet(
   const urls = opt_provider_urls(options);
   const path = opt_hd_path(options);
   ///
-  /// import @ledgerhq/hw-transport-{*} dynamically
+  /// import @ledgerhq modules dynamically with actionable diagnostics
   ///
-  const { default: HID } = await import(
-    "@ledgerhq/hw-transport-node-hid"
-  );
+  const { HID, LedgerSigner } = await load_ledger_modules();
   ///
   /// construct signer-account
   ///
@@ -39,6 +36,23 @@ export async function wallet(
   assert(account, "missing signer-account");
   ///
   return { signer, account };
+}
+
+async function load_ledger_modules() {
+  try {
+    const hid_module = await import("@ledgerhq/hw-transport-node-hid");
+    const signer_module = await import("./hw-ledger-signer.ts");
+    return {
+      HID: hid_module.default,
+      LedgerSigner: signer_module.LedgerSigner,
+    };
+  } catch (e) {
+    throw new Error(
+      `Ledger support is unavailable: ${
+        e instanceof Error ? e.message : String(e)
+      }. Run \`npm install\` (or \`deno install --node-modules-dir=auto\`) and \`python3 npm/postinstall.py node_modules/@ledgerhq/*/package.json\` to prepare @ledgerhq modules.`,
+    );
+  }
 }
 
 function createLedgerMultiProvider(urls: string[]): ethers.AbstractProvider {

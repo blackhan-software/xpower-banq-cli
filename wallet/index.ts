@@ -1,6 +1,5 @@
 import type { SignerOptions as HWSignerOptions } from "./hw-ledger-wallet.ts";
 import type { SignerOptions as PKSignerOptions } from "./pk-wallet.ts";
-import { wallet as ledger_hw } from "./hw-ledger-wallet.ts";
 import { wallet as pk_wallet } from "./pk-wallet.ts";
 import { ethers } from "ethers";
 import type { SignerAccount } from "./types.ts";
@@ -17,11 +16,16 @@ export type SignerOptions<
  * @param with_pk flag to ensure a private-key (random if none)
  * @returns a signer-wallet and its account-address
  */
-export function wallet<T extends boolean>(
+export async function wallet<T extends boolean>(
   options: SignerOptions<T> & { ledger?: T },
   with_pk?: boolean,
 ): Promise<SignerAccount> {
-  if (options.ledger) return ledger_hw(options);
+  if (options.ledger) {
+    // Load Ledger support lazily so non-Ledger commands/tests do not require
+    // the patched @ledgerhq packages.
+    const { wallet: ledger_hw } = await import("./hw-ledger-wallet.ts");
+    return ledger_hw(options);
+  }
   return pk_wallet(extend(options, with_pk));
 }
 function extend(

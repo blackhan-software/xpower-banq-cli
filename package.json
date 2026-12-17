@@ -33,13 +33,14 @@
   },
   "scripts": {
     "banq": "deno run -A ./banq-cli/cli-main.ts",
+    "check:ledger": "deno run -A npm/check-ledger.ts",
     "postuninstall": "./npm/postuninstall.sh",
     "prepare": "deno install --node-modules-dir=auto && ./npm/postinstall.sh",
     "test:all": "deno run -A cfg/generate.ts --network=testnet && deno test -A --env=.env/banq.testnet.env",
     "test:integration": "deno run -A cfg/generate.ts --network=testnet && deno test -A --env=.env/banq.testnet.env test/integration/ test/failure/",
     "test:cli": "deno run -A cfg/generate.ts --network=testnet && deno test -A --env=.env/banq.testnet.env banq-cli/",
     "test:cmd": "deno run -A cfg/generate.ts --network=testnet && deno test -A --env=.env/banq.testnet.env banq-cli-cmd/",
-    "test:mcp": "deno run -A cfg/generate.ts --network=testnet && deno test -A --env=.env/banq.testnet.env banq-mcp/ banq-mcp-cmd/ test/mcp cfg/",
+    "test:mcp": "deno run -A cfg/generate.ts --network=testnet && deno test -A --env=.env/banq.testnet.env banq-mcp/ banq-mcp-cmd/ test/mcp cfg/ npm/",
     "test": "npm run test:cli && npm run test:cmd && npm run test:mcp",
     "lint": "deno lint"
   },
