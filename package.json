@@ -44,5 +44,5 @@
     "test": "npm run test:cli && npm run test:cmd && npm run test:mcp",
     "lint": "deno lint"
   },
-  "version": "1.1.2"
+  "version": "1.1.3"
 }
