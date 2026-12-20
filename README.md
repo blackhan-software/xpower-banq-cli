@@ -305,7 +305,7 @@ banq apow-claim-batch APOW --nft-id=202500,202503 [-Y|--broadcast]
 
 ## Indexing Tool (`banq-idx`)
 
-🏗️ `banq-idx` is the standalone indexing diagnostics and operations CLI. It shares the signer-free indexing library with `banq` and `banq-mcp` and is the only binary allowed to persist index cache state (`--allow-write`); `banq` and `banq-mcp` remain read-only for persistent state. All three binaries ship together in the release bundle.
+🏗️ `banq-idx` is the standalone indexing diagnostics and operations CLI. It shares the signer-free indexing library with `banq` and `banq-mcp`. `banq-idx` and `banq` may persist the ACMA cache (`--allow-write`); `banq-mcp` remains read-only for persistent state. All three binaries ship together in the release bundle.
 
 ### Install
 
@@ -328,11 +328,11 @@ banq-idx --testnet events --pool P000 --type pool.supply --from-block 0 --to-blo
 
 - `status` — read-only provider/cache inventory; state scope is disk cache + RPC, not another process's in-memory indexes.
 - `doctor` — active config/provider/contract/cache write/cache integrity checks; exits non-zero on failure.
-- `roles` — scans and reconstructs ACMA state, reports cache coverage, and updates the ACMA cache (sole writer). Supports `--acma`, `--from-block`, `--to-block`, `--max-blocks`, `--no-cache`.
+- `roles` — scans and reconstructs ACMA state, reports cache coverage, and updates the ACMA cache (also updated by `banq acma`). Supports `--acma`, `--from-block`, `--to-block`, `--max-blocks`, `--no-cache`.
 - `holders` — runs the one-shot holder index for a position or wrapped supply target and reports snapshot metadata, coverage, totals, and rows.
 - `events` — fixed-range diagnostic event scan with enriched events and range/page/scan metadata; cursor pagination remains part of MCP `get_events`.
 
-The ACMA cache keeps the existing platform cache path (`$XDG_CACHE_HOME/banq-cli/acma` or equivalent), one `${chainId}-${acma}.json` file per contract, written atomically. There is no cross-process lock; avoid running concurrent cache-refreshing `banq-idx roles` processes. See [ARCHITECTURE.md](./ARCHITECTURE.md) for the full indexing and layer design.
+The ACMA cache keeps the existing platform cache path (`$XDG_CACHE_HOME/banq-cli/acma` or equivalent), one `${chainId}-${acma}.json` file per contract, written atomically. Completed scans advance the cached range even when no events were found, so later scans do not repeat already-checked blocks. There is no cross-process lock; avoid running concurrent cache-refreshing `banq acma` or `banq-idx roles` processes. See [AGENTS.md](./AGENTS.md) for the full indexing and layering design.
 
 ## MCP Server (Read-only)
 

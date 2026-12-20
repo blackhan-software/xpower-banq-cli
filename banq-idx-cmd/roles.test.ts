@@ -3,7 +3,7 @@ import { ethers } from "ethers";
 
 import { ArgumentError } from "../arg/types.ts";
 import { acma_abi } from "../contract/abi/abis.ts";
-import { list_acma_cache } from "../banq-idx/acma/acma-cache.ts";
+import { list_acma_cache, save_cache } from "../banq-idx/acma/acma-cache.ts";
 import type { Config } from "../cfg/types.ts";
 import {
   ACMA,
@@ -82,6 +82,54 @@ Deno.test("idx roles: scans, reconstructs state and writes cache", async () => {
     assertEquals(files.length, 1);
     assertEquals(files[0].valid, true);
     assertEquals(result.text.includes("cache after: 40..100"), true);
+  } finally {
+    Deno.removeSync(root, { recursive: true });
+  }
+});
+
+Deno.test("idx roles: empty incremental range advances cache coverage", async () => {
+  const root = Deno.makeTempDirSync();
+  try {
+    const acma = addr(ACMA);
+    save_cache(43113, acma, 40, 100, [{
+      block: 50,
+      logIndex: 0,
+      txHash: `0x${"aa".repeat(32)}`,
+      kind: "labeled",
+      roleId: 10n,
+      label: "MY_ROLE",
+    }], root);
+    const provider = acma_provider(120);
+    const ctx = idx_context({
+      network: "testnet",
+      run: RUN,
+      config: CONFIG,
+      provider,
+      cache_root: root,
+      registry: () => Promise.reject(new Error("registry not needed")),
+    });
+    const result = await roles(
+      ctx,
+      parse([
+        "roles",
+        "--acma",
+        acma,
+        "--to-block",
+        "120",
+      ]),
+    );
+    const data = result.data as {
+      events_count: number;
+      cache_before: { to_block: number };
+      cache_after: { from_block: number; to_block: number; events: number };
+    };
+    assertEquals(provider.log_ranges, [{ from: 101, to: 120 }]);
+    assertEquals(data.cache_before.to_block, 100);
+    assertEquals(data.cache_after.from_block, 40);
+    assertEquals(data.cache_after.to_block, 120);
+    assertEquals(data.cache_after.events, 1);
+    assertEquals(data.events_count, 1);
+    assertEquals(result.text.includes("cache after: 40..120"), true);
   } finally {
     Deno.removeSync(root, { recursive: true });
   }

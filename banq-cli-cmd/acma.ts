@@ -15,7 +15,7 @@ import { type CommandResult, DRY_RUN } from "./types.ts";
 
 import { pool_contract } from "../contract/read/contracts.ts";
 
-import { load_cache } from "../banq-idx/acma/acma-cache.ts";
+import { load_cache, save_cache } from "../banq-idx/acma/acma-cache.ts";
 import { MAX_BLOCKS_DEFAULT } from "../banq-idx/acma/acma-events.ts";
 import { scan_acma_cached } from "../banq-idx/acma/cache.ts";
 import {
@@ -185,6 +185,7 @@ export type AcmaScanOptions = {
 export async function scan_events(
   sps: AcmaScanOptions,
 ): Promise<AcmaEvent[]> {
+  const warning = { shown: false };
   return await scan_acma_cached({
     provider: sps.provider,
     chain_id: sps.chain_id,
@@ -194,10 +195,26 @@ export async function scan_events(
     max_blocks: sps.max_blocks,
     no_cache: sps.no_cache,
     from_block: sps.from_block_arg,
-    // The CLI is read-only for persistent index state; `banq-idx roles`
-    // owns cache writes.
     store: {
       load: (chain_id, acma) => load_cache(chain_id, acma, sps.cache_root),
+      save: (chain_id, acma, from_block, to_block, events) => {
+        try {
+          save_cache(
+            chain_id,
+            acma,
+            from_block,
+            to_block,
+            events,
+            sps.cache_root,
+          );
+        } catch (e) {
+          if (!warning.shown) {
+            warning.shown = true;
+            const reason = e instanceof Error ? e.message : String(e);
+            console.error(`warning: unable to update ACMA cache: ${reason}`);
+          }
+        }
+      },
     },
     on_block: sps.on_block,
   });

@@ -151,7 +151,7 @@ Deno.test("acma cache: incremental scan saves new events", async () => {
   assertEquals(last.events.map((e) => e.block), [50, 150]);
 });
 
-Deno.test("acma cache: incremental scan with no new events does not save", async () => {
+Deno.test("acma cache: incremental scan advances coverage with no new events", async () => {
   const p = new TestProvider();
   const saved = store(cache_data(0, 100, [50]));
   const events = await scan_acma_cached({
@@ -166,7 +166,47 @@ Deno.test("acma cache: incremental scan with no new events does not save", async
   });
   assertEquals(p.ranges, [[101, 150]]);
   assertEquals(events.map((e) => e.block), [50]);
+  assertEquals(saved.saves.length, 1);
+  assertEquals(saved.saves[0].from, 0);
+  assertEquals(saved.saves[0].to, 150);
+  assertEquals(saved.saves[0].events.map((e) => e.block), [50]);
+});
+
+Deno.test("acma cache: extended event-free cache avoids a repeat RPC scan", async () => {
+  const p = new TestProvider();
+  const saved = store(cache_data(0, 150, [50]));
+  const events = await scan_acma_cached({
+    provider: provider(p),
+    chain_id: CHAIN_ID,
+    run: "v11c",
+    acma_address: ACMA_ADDRESS,
+    to_block: 150,
+    no_cache: false,
+    store: saved.value,
+  });
+  assertEquals(p.ranges, []);
+  assertEquals(events.map((e) => e.block), [50]);
   assertEquals(saved.saves, []);
+});
+
+Deno.test("acma cache: long event-free scans checkpoint periodically", async () => {
+  const p = new TestProvider();
+  p.height = 250_000;
+  const saved = store(cache_data(0, 0, []));
+  const events = await scan_acma_cached({
+    provider: provider(p),
+    chain_id: CHAIN_ID,
+    run: "v11c",
+    acma_address: ACMA_ADDRESS,
+    to_block: 250_000,
+    max_blocks: 100_000,
+    no_cache: false,
+    store: saved.value,
+  });
+  assertEquals(events, []);
+  assertEquals(saved.saves.map((save) => save.to), [100_000, 200_000, 250_000]);
+  assertEquals(saved.saves.every((save) => save.from === 0), true);
+  assertEquals(saved.saves.at(-1)!.events, []);
 });
 
 Deno.test("acma cache: earlier start rescans and overwrites from requested block", async () => {
@@ -208,7 +248,8 @@ Deno.test("acma cache: missing cache scans from deploy and saves progressively",
   });
   assertEquals(p.ranges, [[5, 54], [55, 100]]);
   assertEquals(events.map((e) => e.block), [20]);
-  assertEquals(saved.saves.length, 3);
+  assertEquals(saved.saves.length, 2);
+  assertEquals(saved.saves[0].to, 54);
   assertEquals(saved.saves.at(-1)!.from, 5);
   assertEquals(saved.saves.at(-1)!.to, 100);
 });

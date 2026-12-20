@@ -3,7 +3,7 @@ import { ethers } from "ethers";
 import type { BanqArgs } from "../banq-cli/cli-args.ts";
 import { cli_next } from "../banq-cli/cli-router.ts";
 import { ArgumentError } from "../arg/types.ts";
-import { save_cache } from "../banq-idx/acma/acma-cache.ts";
+import { load_cache, save_cache } from "../banq-idx/acma/acma-cache.ts";
 import { acma_abi } from "../contract/abi/abis.ts";
 import { ACMA, addr, CHAIN_ID, RUN } from "../test/mcp/fixture.ts";
 import { event_log, EventTestProvider } from "../test/mcp/event-provider.ts";
@@ -146,7 +146,7 @@ Deno.test("banq acma scan: cache hit avoids RPC", async () => {
   }
 });
 
-Deno.test("banq acma scan: reads cache, fetches gap via RPC, never writes cache", async () => {
+Deno.test("banq acma scan: reads cache, fetches gap via RPC and updates cache", async () => {
   const root = Deno.makeTempDirSync();
   try {
     const acma = addr(ACMA);
@@ -158,8 +158,6 @@ Deno.test("banq acma scan: reads cache, fetches gap via RPC, never writes cache"
       roleId: 10n,
       label: "CACHED_ROLE",
     }], root);
-    const file = `${root}/${CHAIN_ID}-${acma}.json`;
-    const before = Deno.readTextFileSync(file);
     const provider = label_provider(120, "RPC_ROLE");
     const events = await scan_events({
       provider: provider as unknown as ethers.Provider,
@@ -179,7 +177,10 @@ Deno.test("banq acma scan: reads cache, fetches gap via RPC, never writes cache"
       ["CACHED_ROLE", "RPC_ROLE"],
     );
     assertEquals(provider.log_ranges, [{ from: 101, to: 150 }]);
-    assertEquals(Deno.readTextFileSync(file), before);
+    const cached = load_cache(CHAIN_ID, acma, root);
+    assertEquals(cached?.fromBlock, 0);
+    assertEquals(cached?.toBlock, 150);
+    assertEquals(cached?.events.map((event) => event.block), [50, 120]);
     assertEquals(
       [...Deno.readDirSync(root)].map((entry) => entry.name),
       [`${CHAIN_ID}-${acma}.json`],
@@ -189,7 +190,7 @@ Deno.test("banq acma scan: reads cache, fetches gap via RPC, never writes cache"
   }
 });
 
-Deno.test("banq acma scan: missing cache scans via RPC without creating files", async () => {
+Deno.test("banq acma scan: missing cache scans via RPC and creates cache", async () => {
   const base = Deno.makeTempDirSync();
   const root = `${base}/acma`;
   try {
@@ -207,15 +208,38 @@ Deno.test("banq acma scan: missing cache scans via RPC without creating files", 
       cache_root: root,
     });
     assertEquals(events.map((event) => event.block), [120]);
-    let exists = false;
-    try {
-      Deno.statSync(root);
-      exists = true;
-    } catch {
-      // expected: read-only CLI path must not create the cache directory
-    }
-    assertEquals(exists, false);
-    assertEquals([...Deno.readDirSync(base)], []);
+    const cached = load_cache(CHAIN_ID, addr(ACMA), root);
+    assertEquals(cached?.fromBlock, 100);
+    assertEquals(cached?.toBlock, 150);
+    assertEquals(cached?.events.map((event) => event.block), [120]);
+    assertEquals([...Deno.readDirSync(base)].map((entry) => entry.name), [
+      "acma",
+    ]);
+  } finally {
+    Deno.removeSync(base, { recursive: true });
+  }
+});
+
+Deno.test("banq acma scan: cache write failure does not abort scan", async () => {
+  const base = Deno.makeTempDirSync();
+  const root = `${base}/not-a-directory`;
+  try {
+    Deno.writeTextFileSync(root, "file");
+    const provider = label_provider(120, "RPC_ROLE");
+    const events = await scan_events({
+      provider: provider as unknown as ethers.Provider,
+      acma_hex: addr(ACMA),
+      chain_id: CHAIN_ID,
+      to_block: 150,
+      max_blocks: 50,
+      no_cache: false,
+      from_block_arg: 100,
+      on_block: undefined,
+      run: RUN,
+      cache_root: root,
+    });
+    assertEquals(events.map((event) => event.block), [120]);
+    assertEquals(Deno.readTextFileSync(root), "file");
   } finally {
     Deno.removeSync(base, { recursive: true });
   }

@@ -346,7 +346,7 @@ Deno.test("mcp boundary: CLI graph contains no MCP surface or SDK", async () => 
   );
 });
 
-Deno.test("idx boundary: only banq-idx build tasks grant write permission", async () => {
+Deno.test("idx boundary: CLI/idx build tasks grant write, MCP stays read-only", async () => {
   const deno = JSON.parse(await Deno.readTextFile("deno.json")) as {
     tasks: Record<string, string>;
   };
@@ -355,6 +355,7 @@ Deno.test("idx boundary: only banq-idx build tasks grant write permission", asyn
   );
   assert(compile.length >= 15, "expected compile tasks for all binaries");
   let idxTasks = 0;
+  let cliTasks = 0;
   for (const [name, command] of compile) {
     if (name.startsWith("build-banq-idx-")) {
       idxTasks++;
@@ -370,6 +371,16 @@ Deno.test("idx boundary: only banq-idx build tasks grant write permission", asyn
         !command.includes("--allow-ffi") && !command.includes("--allow-sys"),
         `${name} should not grant ffi/sys`,
       );
+    } else if (name.startsWith("build-banq-cli-")) {
+      cliTasks++;
+      assert(
+        command.includes("--allow-write"),
+        `${name} must grant write permission for the ACMA cache`,
+      );
+      assert(
+        command.includes("banq-cli/cli-main.ts"),
+        `${name} must build the CLI entry point`,
+      );
     } else {
       assert(
         !command.includes("--allow-write"),
@@ -378,4 +389,5 @@ Deno.test("idx boundary: only banq-idx build tasks grant write permission", asyn
     }
   }
   assertEquals(idxTasks, 5);
+  assertEquals(cliTasks, 5);
 });

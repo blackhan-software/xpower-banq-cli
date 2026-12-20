@@ -31,12 +31,18 @@ export type AcmaCachedScanOptions = {
   on_shrink?: (next: number, error: unknown) => void;
 };
 
+/** Persist event-free scan progress at most this far apart. */
+const CHECKPOINT_BLOCKS = 100_000;
+/** Persist event-free scan progress at most this often (milliseconds). */
+const CHECKPOINT_MS = 30_000;
+
 /**
  * Cache-aware ACMA event scan used by CLI commands.
  *
  * The cache is extended incrementally when it covers the requested start;
  * otherwise the requested range is rescanned from the deploy block (or the
- * explicit starting block).
+ * explicit starting block). Completed ranges are persisted even when no new
+ * events were found, so a later scan does not repeat already-checked blocks.
  */
 export async function scan_acma_cached(
   options: AcmaCachedScanOptions,
@@ -76,16 +82,28 @@ export async function scan_acma_cached(
     }
     if (from >= cache.fromBlock) {
       const all_cached = events_from_cache(cache);
+      let saved_to = cache.toBlock;
+      let saved_new_count = 0;
+      let saved_at = Date.now();
+      const save = (events: AcmaEvent[], scanned_to: number) => {
+        options.store?.save?.(
+          chain_id,
+          acma_address,
+          cache.fromBlock,
+          scanned_to,
+          events,
+        );
+        saved_to = scanned_to;
+        saved_at = Date.now();
+      };
       const on_batch = (new_events: AcmaEvent[], scanned_to: number) => {
-        if (new_events.length > 0) {
-          options.store?.save?.(
-            chain_id,
-            acma_address,
-            cache.fromBlock,
-            scanned_to,
-            [...all_cached, ...new_events],
-          );
-        }
+        const now = Date.now();
+        const due = new_events.length > saved_new_count ||
+          scanned_to - saved_to >= CHECKPOINT_BLOCKS ||
+          now - saved_at >= CHECKPOINT_MS;
+        if (!due) return;
+        save([...all_cached, ...new_events], scanned_to);
+        saved_new_count = new_events.length;
       };
       const new_events = await scan_acma_logs({
         provider,
@@ -99,14 +117,8 @@ export async function scan_acma_cached(
         on_shrink: options.on_shrink,
       });
       all_cached.push(...new_events);
-      if (new_events.length > 0) {
-        options.store?.save?.(
-          chain_id,
-          acma_address,
-          cache.fromBlock,
-          to_block,
-          all_cached,
-        );
+      if (saved_to !== to_block || saved_new_count !== new_events.length) {
+        save(all_cached, to_block);
       }
       return all_cached.filter((e) => e.block >= from);
     }
@@ -114,8 +126,22 @@ export async function scan_acma_cached(
 
   const from = options.from_block ??
     await find_deploy_block(provider, acma_address);
-  const on_batch = (events: AcmaEvent[], scanned_to: number) => {
+  let saved_to = from - 1;
+  let saved_count = 0;
+  let saved_at = Date.now();
+  const save = (events: AcmaEvent[], scanned_to: number) => {
     options.store?.save?.(chain_id, acma_address, from, scanned_to, events);
+    saved_to = scanned_to;
+    saved_at = Date.now();
+  };
+  const on_batch = (events: AcmaEvent[], scanned_to: number) => {
+    const now = Date.now();
+    const due = events.length > saved_count ||
+      scanned_to - saved_to >= CHECKPOINT_BLOCKS ||
+      now - saved_at >= CHECKPOINT_MS;
+    if (!due) return;
+    save(events, scanned_to);
+    saved_count = events.length;
   };
   const events = await scan_acma_logs({
     provider,
@@ -128,6 +154,8 @@ export async function scan_acma_cached(
     on_block: options.on_block,
     on_shrink: options.on_shrink,
   });
-  options.store?.save?.(chain_id, acma_address, from, to_block, events);
+  if (saved_to !== to_block || saved_count !== events.length) {
+    save(events, to_block);
+  }
   return events;
 }
