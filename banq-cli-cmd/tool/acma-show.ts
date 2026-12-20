@@ -29,30 +29,45 @@ import {
   sorted_by_label,
   vertical_headers_pairs,
 } from "./acma-format.ts";
-import { group_roles, pool_display } from "./acma-group.ts";
+import { group_roles, pool_display, type RoleRow } from "./acma-group.ts";
 
-/**
- * `banq acma show` — compact authorization matrix.
- */
-export function acma_show(
-  state: AcmaState,
-  block: number,
-  options: { addresses: boolean },
-): string {
+type MatrixData = {
+  names: ReturnType<typeof target_names>;
+  addrs: bigint[];
+  rows_list: RoleRow[];
+};
+
+type MatrixLayout = {
+  first_w: number;
+  middle_w: number;
+  pool_w: number;
+  tier_w: number;
+  header_rows: string[];
+  dot_row: string;
+  sep: string;
+  cell_w: number;
+};
+
+function matrix_data(state: AcmaState): MatrixData {
   const names = target_names(state);
-  const addrs = sorted_by_label(all_addresses(state), names);
-  const rows_list = group_roles(
-    sorted_roles(state).filter((r) => r.members.size > 0),
-  );
+  return {
+    names,
+    addrs: sorted_by_label(all_addresses(state), names),
+    rows_list: group_roles(
+      sorted_roles(state).filter((r) => r.members.size > 0),
+    ),
+  };
+}
+
+function matrix_layout(data: MatrixData, cell_w: number): MatrixLayout {
+  const { names, addrs, rows_list } = data;
   // column headers: named columns render label + hex prefix adjacent;
   // unnamed columns repeat the address as their label
-  const cell_w = 3;
   const columns = addrs.map((a) => {
     const name = prefix_by(a) ?? names.get(a);
     const hex = hex_prefix(a);
     return name !== undefined ? [name.slice(0, 4), hex] : [hex, hex];
   });
-  // vertical headers
   const v_rows = vertical_headers_pairs(columns, cell_w);
   // role columns: first prefix, middle parts, pool range, tier
   const first_w = Math.max(4, ...rows_list.map((r) => r.first.length));
@@ -62,20 +77,34 @@ export function acma_show(
     ...rows_list.map((r) => pool_display(r.pool).length),
   );
   const tier_w = 4;
-  // build header rows
   const prefix_w = first_w + 1 + middle_w + 1 + pool_w + 1 + tier_w + 1;
   const header_rows = v_rows.map((row) => " ".repeat(prefix_w) + row);
-  // dot header row
   const dots = addrs.map(() =>
     "·".padStart(Math.ceil(cell_w / 2)).padEnd(cell_w)
   ).join("");
   const dot_row = pad_right("Role", first_w + 1 + middle_w) + " " +
     pad_left("pool", pool_w) + " " + pad_left("tier", tier_w) + " " + dots;
-  // separator
   const sep_w = prefix_w + addrs.length * cell_w;
-  const sep = separator(sep_w);
-  // group by tier
-  const rows: string[] = [...header_rows, dot_row, sep];
+  return {
+    first_w,
+    middle_w,
+    pool_w,
+    tier_w,
+    header_rows,
+    dot_row,
+    sep: separator(sep_w),
+    cell_w,
+  };
+}
+
+function matrix_rows(
+  data: MatrixData,
+  layout: MatrixLayout,
+  render_cell: (row: RoleRow, addr: bigint, cell_w: number) => string,
+): string[] {
+  const { addrs, rows_list } = data;
+  const { first_w, middle_w, pool_w, tier_w, sep, cell_w } = layout;
+  const rows: string[] = [...layout.header_rows, layout.dot_row, sep];
   for (const [i, row] of rows_list.entries()) {
     if (i > 0 && rows_list[i - 1].tier !== row.tier) {
       rows.push(sep);
@@ -84,13 +113,30 @@ export function acma_show(
     const middle = pad_right(row.middle, middle_w);
     const pool = pad_left(pool_display(row.pool), pool_w);
     const tier = pad_left(row.tier, tier_w);
-    const cells = addrs.map((addr) => {
-      const member = row.role.members.get(addr);
-      const mark = pending_mark(member, row.role.grantDelay);
-      return matrix_cell(mark, cell_w);
-    }).join("");
+    const cells = addrs.map((addr) => render_cell(row, addr, cell_w)).join(
+      "",
+    );
     rows.push(`${first} ${middle} ${pool} ${tier} ${cells}`);
   }
+  return rows;
+}
+
+/**
+ * `banq acma show` — compact authorization matrix.
+ */
+export function acma_show(
+  state: AcmaState,
+  block: number,
+  options: { addresses: boolean },
+): string {
+  const data = matrix_data(state);
+  const layout = matrix_layout(data, 3);
+  const rows = matrix_rows(data, layout, (row, addr, cell_w) => {
+    const member = row.role.members.get(addr);
+    const mark = pending_mark(member, row.role.grantDelay);
+    return matrix_cell(mark, cell_w);
+  });
+  const { names, addrs } = data;
   // footer
   const counts = count_by_tier(state);
   const footer =
@@ -158,12 +204,8 @@ export function acma_members(
   state: AcmaState,
   options: { addresses: boolean },
 ): string {
-  const names = target_names(state);
-  const addrs = sorted_by_label(all_addresses(state), names);
-  const rows_list = group_roles(
-    sorted_roles(state).filter((r) => r.members.size > 0),
-  );
-  const delay_w = rows_list.reduce(
+  const data = matrix_data(state);
+  const delay_w = data.rows_list.reduce(
     (max, r) =>
       Math.max(
         max,
@@ -173,47 +215,13 @@ export function acma_members(
       ),
     1,
   );
-  const cell_w = Math.max(3, delay_w + 1);
-  // column headers: named columns render label + hex prefix adjacent;
-  // unnamed columns repeat the address as their label
-  const columns = addrs.map((a) => {
-    const name = prefix_by(a) ?? names.get(a);
-    const hex = hex_prefix(a);
-    return name !== undefined ? [name.slice(0, 4), hex] : [hex, hex];
+  const layout = matrix_layout(data, Math.max(3, delay_w + 1));
+  const rows = matrix_rows(data, layout, (row, addr, cell_w) => {
+    const m = row.role.members.get(addr);
+    const val = m ? format_delay(m.execDelay) : "·";
+    return val.padStart(Math.ceil(cell_w / 2)).padEnd(cell_w);
   });
-  const v_rows = vertical_headers_pairs(columns, cell_w);
-  const first_w = Math.max(4, ...rows_list.map((r) => r.first.length));
-  const middle_w = Math.max(0, ...rows_list.map((r) => r.middle.length));
-  const pool_w = Math.max(
-    4,
-    ...rows_list.map((r) => pool_display(r.pool).length),
-  );
-  const tier_w = 4;
-  const prefix_w = first_w + 1 + middle_w + 1 + pool_w + 1 + tier_w + 1;
-  const header_rows = v_rows.map((row) => " ".repeat(prefix_w) + row);
-  const dots = addrs.map(() =>
-    "·".padStart(Math.ceil(cell_w / 2)).padEnd(cell_w)
-  ).join("");
-  const dot_row = pad_right("Role", first_w + 1 + middle_w) + " " +
-    pad_left("pool", pool_w) + " " + pad_left("tier", tier_w) + " " + dots;
-  const sep_w = prefix_w + addrs.length * cell_w;
-  const sep = separator(sep_w);
-  const rows: string[] = [...header_rows, dot_row, sep];
-  for (const [i, row] of rows_list.entries()) {
-    if (i > 0 && rows_list[i - 1].tier !== row.tier) {
-      rows.push(sep);
-    }
-    const first = pad_right(row.first, first_w);
-    const middle = pad_right(row.middle, middle_w);
-    const pool = pad_left(pool_display(row.pool), pool_w);
-    const tier = pad_left(row.tier, tier_w);
-    const cells = addrs.map((addr) => {
-      const m = row.role.members.get(addr);
-      const val = m ? format_delay(m.execDelay) : "·";
-      return val.padStart(Math.ceil(cell_w / 2)).padEnd(cell_w);
-    }).join("");
-    rows.push(`${first} ${middle} ${pool} ${tier} ${cells}`);
-  }
+  const { names, addrs } = data;
   const sections: FrameSection[] = [{
     title: "ACMA Members",
     meta: `${addrs.length} addresses`,

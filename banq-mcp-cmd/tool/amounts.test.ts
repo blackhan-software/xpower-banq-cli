@@ -7,7 +7,6 @@ import {
   headroom_of,
   hex,
   iso_of,
-  sanitize,
   wad_of,
 } from "./amounts.ts";
 
@@ -43,11 +42,9 @@ Deno.test("mcp amounts: caps, unlimited sentinel and headroom", () => {
   assertEquals(cap_of([100n, 3n] as never, 18).raw, "100");
 });
 
-Deno.test("mcp amounts: timestamps and sanitization", () => {
+Deno.test("mcp amounts: timestamps", () => {
   assertEquals(iso_of(0), null);
   assertEquals(iso_of(-1), null);
   assertEquals(iso_of(0n), null);
   assertEquals(iso_of(1), "1970-01-01T00:00:01.000Z");
-  assertEquals(sanitize("  abc\u0000def  ", 4), "abcd");
-  assertEquals(sanitize(123, 10), "123");
 });

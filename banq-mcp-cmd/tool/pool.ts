@@ -1,9 +1,30 @@
+import { ethers } from "ethers";
+
 import type { Registry } from "../../env/registry.ts";
+import { map_limit } from "../../function/map-limit.ts";
 import { tool_error } from "../prompts/errors.ts";
 import type { McpContext, PoolRef } from "../types.ts";
 import { pool_contract } from "./contracts.ts";
-import { AGGREGATE_CONCURRENCY, map_limit } from "./concurrency.ts";
+import { AGGREGATE_CONCURRENCY } from "./concurrency.ts";
 import { symbol_of, symbols_of } from "./token.ts";
+
+export async function pool_metadata(
+  ctx: McpContext,
+  pool: PoolRef,
+  reg: Registry,
+) {
+  const POOL = pool_contract(ctx, pool.address);
+  const [token_addrs, oracle] = await Promise.all([
+    POOL.tokens() as Promise<string[]>,
+    POOL.oracle() as Promise<string>,
+  ]);
+  const oracle_name = reg.byAddress.get(BigInt(oracle)) ?? oracle;
+  return {
+    POOL,
+    tokens: token_addrs.map((token) => BigInt(token)),
+    oracle: { name: oracle_name, address: ethers.getAddress(oracle) },
+  };
+}
 
 /**
  * @returns every configured pool, sorted by name

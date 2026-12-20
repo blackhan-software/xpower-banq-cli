@@ -1,6 +1,8 @@
 import { ethers } from "ethers";
 
 import { addressOf as x } from "../function/address.ts";
+import { is_zero_address } from "../function/validation.ts";
+import { with_timeout } from "../function/with-timeout.ts";
 import { pool_contract } from "../contract/read/contracts.ts";
 import { read_wrapper_ref } from "../contract/read/wrapper.ts";
 import { blockSearch } from "../contract/scan/block-search.ts";
@@ -41,8 +43,6 @@ export const DEFAULT_HOLDER_INDEX_WARMUP_MS = 60_000;
 const TOTAL_SUPPLY_IFACE = new ethers.Interface([
   "function totalSupply() view returns (uint256)",
 ]);
-const ZERO_ADDRESS_RE = /^0x0{40}$/i;
-
 export type {
   HolderIndexFailure,
   HolderIndexSnapshot,
@@ -882,18 +882,11 @@ function with_deadline<T>(
   if (remaining <= 0) {
     return Promise.reject(new McpError("timeout", message));
   }
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  return Promise.race([
+  return with_timeout(
     promise,
-    new Promise<never>((_, reject) => {
-      timer = setTimeout(
-        () => reject(new McpError("timeout", message)),
-        Math.max(1, remaining),
-      );
-    }),
-  ]).finally(() => {
-    if (timer !== undefined) clearTimeout(timer);
-  });
+    Math.max(1, remaining),
+    () => new McpError("timeout", message),
+  );
 }
 
 function add_target(
@@ -903,7 +896,7 @@ function add_target(
   if (typeof raw !== "string" || !/^0x[0-9a-fA-F]{40}$/.test(raw)) return;
   try {
     const address = ethers.getAddress(raw);
-    if (!ZERO_ADDRESS_RE.test(address)) targets.add(address);
+    if (!is_zero_address(address)) targets.add(address);
   } catch {
     // Ignore malformed addresses discovered from faulty RPC replies.
   }

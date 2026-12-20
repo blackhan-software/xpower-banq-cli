@@ -16,17 +16,10 @@ import {
   RUN,
   USER,
 } from "../test/mcp/fixture.ts";
+import { wait_for as wait_until } from "../test/wait-for.ts";
 
-async function wait_for(
-  check: () => boolean,
-  timeout_ms = 3_000,
-): Promise<void> {
-  const started = Date.now();
-  while (Date.now() - started < timeout_ms) {
-    if (check()) return;
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-  throw new Error(`condition not met within ${timeout_ms}ms`);
+function wait_for(check: () => boolean, timeout_ms = 3_000) {
+  return wait_until(check, timeout_ms, 10);
 }
 
 class MutableProvider extends FixtureProvider {

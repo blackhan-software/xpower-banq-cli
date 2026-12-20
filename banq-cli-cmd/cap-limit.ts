@@ -1,10 +1,7 @@
-import { isCallException } from "ethers";
-
 import { arg_token } from "../arg/arg-token.ts";
 import { opt_caps } from "../arg/opt-caps.ts";
 import { opt_contract_run } from "../arg/opt-contract-run.ts";
 import { opt_decrease } from "../arg/opt-decrease.ts";
-import { opt_gas } from "../arg/opt-gas.ts";
 import { opt_increase } from "../arg/opt-increase.ts";
 import { opt_mode } from "../arg/opt-mode.ts";
 import { opt_pool } from "../arg/opt-pool.ts";
@@ -25,8 +22,8 @@ import {
   U112_MAX,
 } from "../contract/read/contracts.ts";
 import { call } from "./tool/call.ts";
-import { withRetry } from "../function/with-retry.ts";
 import { list_options } from "./tool/completions.ts";
+import { retry_tx } from "./tool/retry-tx.ts";
 
 /**
  * cap-limit --mode=supply|borrow $TOKEN $VALUE [--inc|--dec] [--options]
@@ -53,7 +50,7 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
   if (!args.broadcast) {
     return [[token_arg.symbol, mode, op, value], [DRY_RUN]];
   }
-  const { retry, retry_gas_factor } = opt_retry(args);
+  const retry_options = opt_retry(args);
   const { contract_run: run } = opt_contract_run(args);
   const { address: pool, name: pool_name } = opt_pool(args);
   const { signer } = await wallet(args);
@@ -65,35 +62,21 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
   if (op === "inc" || op === "dec") {
     const { address: caps } = opt_caps(pool_name);
     const CAPS = caps_contract(signer, run, x(caps));
-    return withRetry((attempt) => {
-      const factor = Math.pow(retry_gas_factor, attempt);
-      const gas_options = opt_gas(args, factor);
-      return call(
+    return retry_tx(args, retry_options, (gas_options) =>
+      call(
         () => CAPS[method(mode, op)](x(pool), x(token), value, gas_options),
         [symbol, mode, op, value],
-      );
-    }, {
-      maxRetry: retry,
-      delayMs: 1_000,
-      retryable: (e) => !isCallException(e),
-    });
+      ));
   }
   //
   // absolute: dispatch to Pool (directly)
   //
   const POOL = pool_contract(signer, run, x(pool));
-  return withRetry((attempt) => {
-    const factor = Math.pow(retry_gas_factor, attempt);
-    const gas_options = opt_gas(args, factor);
-    return call(
+  return retry_tx(args, retry_options, (gas_options) =>
+    call(
       () => POOL[method(mode, op)](x(token), value, gas_options),
       [symbol, mode, op, value],
-    );
-  }, {
-    maxRetry: retry,
-    delayMs: 1_000,
-    retryable: (e) => !isCallException(e),
-  });
+    ));
 }
 function method(mode: Mode, op: Op) {
   const key = mode === "supply" ? "Supply" : "Borrow";

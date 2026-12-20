@@ -96,6 +96,17 @@ function vaultOf(
   borrow_pos: ethers.Contract,
   max_length: number,
 ) {
+  const load_utils = async () => {
+    const events = await eventsOf(
+      supply_pos,
+      borrow_pos,
+      max_length,
+    );
+    assert(events.length, "missing events");
+    const utils = utilsOf(events);
+    assert(utils.length, "missing utils");
+    return utils;
+  };
   return ({
     utilLength: async () => {
       const events = await eventsOf(
@@ -110,51 +121,20 @@ function vaultOf(
       size: number,
       step: number,
     ) => {
-      const events = await eventsOf(
-        supply_pos,
-        borrow_pos,
-        max_length,
-      );
-      assert(events.length, "missing events");
-      const utils = utilsOf(events);
-      assert(utils.length, "missing utils");
+      const utils = await load_utils();
       const result = utils.slice(
         index,
         index + size * step,
       );
       return result;
     },
-    utils: async () => {
-      const events = await eventsOf(
-        supply_pos,
-        borrow_pos,
-        max_length,
-      );
-      assert(events.length, "missing events");
-      const utils = utilsOf(events);
-      assert(utils.length, "missing utils");
-      return utils;
-    },
+    utils: async () => await load_utils(),
     utilAt: async (index: number) => {
-      const events = await eventsOf(
-        supply_pos,
-        borrow_pos,
-        max_length,
-      );
-      assert(events.length, "missing events");
-      const utils = utilsOf(events);
-      assert(utils.length, "missing utils");
+      const utils = await load_utils();
       return utils[index];
     },
     util: async () => {
-      const events = await eventsOf(
-        supply_pos,
-        borrow_pos,
-        max_length,
-      );
-      assert(events.length, "missing events");
-      const utils = utilsOf(events);
-      assert(utils.length, "missing utils");
+      const utils = await load_utils();
       return utils[utils.length - 1];
     },
   });

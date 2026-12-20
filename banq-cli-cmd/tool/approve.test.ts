@@ -1,21 +1,8 @@
 import { assertEquals, assertRejects } from "@std/assert";
-import { makeError, MaxUint256 } from "ethers";
+import { MaxUint256 } from "ethers";
+import { call_exception } from "../../test/call-exception.ts";
 import { approve } from "./approve.ts";
 import { CommandFailure } from "../types.ts";
-
-function callException(reason: string) {
-  return makeError("revert", "CALL_EXCEPTION", {
-    action: "estimateGas",
-    data: "0x",
-    reason,
-    transaction: {
-      to: "0x0000000000000000000000000000000000000000",
-      data: "0x",
-    },
-    invocation: null,
-    revert: null,
-  });
-}
 
 const SPENDER = "0x0000000000000000000000000000000000000002";
 const ACCOUNT = "0x0000000000000000000000000000000000000001";
@@ -61,7 +48,8 @@ Deno.test("approve: approves max allowance and waits when needed", async () => {
 Deno.test("approve: revert becomes CommandFailure", async () => {
   const token = {
     allowance: () => Promise.resolve(0n),
-    approve: () => Promise.reject(callException("approval reverted")),
+    approve: () =>
+      Promise.reject(call_exception("approval reverted", "estimateGas")),
   } as never;
   const result = await approve(token, SPENDER, 500n, ACCOUNT, {});
   assertEquals(result instanceof CommandFailure, true);

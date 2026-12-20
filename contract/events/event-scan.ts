@@ -1,5 +1,7 @@
 import type { ethers } from "ethers";
 
+import { map_limit } from "../../function/map-limit.ts";
+import { with_timeout } from "../../function/with-timeout.ts";
 import type {
   DecodedEvent,
   EventDecodeOutcome,
@@ -101,27 +103,6 @@ function past_start(
     : index <= start.after_log;
 }
 
-async function map_limit<T, R>(
-  items: readonly T[],
-  limit: number,
-  fn: (item: T) => Promise<R>,
-): Promise<R[]> {
-  const out = new Array<R>(items.length);
-  let next = 0;
-  const workers = Array.from(
-    { length: Math.min(limit, items.length) },
-    async () => {
-      while (true) {
-        const index = next++;
-        if (index >= items.length) return;
-        out[index] = await fn(items[index]);
-      }
-    },
-  );
-  await Promise.all(workers);
-  return out;
-}
-
 function chunk_addresses(
   addresses: readonly string[],
   size: number,
@@ -187,18 +168,11 @@ class ScanTimeoutError extends Error {}
 function race_timeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   if (!Number.isFinite(ms)) return promise;
   if (ms <= 0) return Promise.reject(new ScanTimeoutError("scan deadline"));
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  return Promise.race([
+  return with_timeout(
     promise,
-    new Promise<never>((_, reject) => {
-      timer = setTimeout(
-        () => reject(new ScanTimeoutError("scan deadline")),
-        ms,
-      );
-    }),
-  ]).finally(() => {
-    if (timer !== undefined) clearTimeout(timer);
-  });
+    ms,
+    () => new ScanTimeoutError("scan deadline"),
+  );
 }
 
 function next_block(

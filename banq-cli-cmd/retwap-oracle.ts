@@ -1,6 +1,7 @@
 import { ethers, isCallException } from "ethers";
 import {
   feed_contract,
+  fresh_of,
   oracle_contract,
   token_contract,
 } from "../contract/read/contracts.ts";
@@ -11,7 +12,6 @@ import { opt_contract_run } from "../arg/opt-contract-run.ts";
 import { opt_gas } from "../arg/opt-gas.ts";
 import { opt_oracle } from "../arg/opt-oracle.ts";
 import { opt_percent_max, opt_percent_min } from "../arg/opt-percent.ts";
-import { opt_watch } from "../arg/opt-watch.ts";
 
 import type { BanqArgs } from "../banq-cli/cli-args.ts";
 import { addressOf as x } from "../function/address.ts";
@@ -29,8 +29,6 @@ import {
 import type { RunVersion } from "../arg/types.ts";
 import { BROADCAST, type CommandResult, DRY_RUN, failure } from "./types.ts";
 
-import { blockRange } from "../function/block-range.ts";
-import { blockSearch } from "../contract/scan/block-search.ts";
 import { list_options } from "./tool/completions.ts";
 import { emit_record } from "./tool/stream-output.ts";
 import { probeAmount } from "./tool/probe-amount.ts";
@@ -38,6 +36,11 @@ import { quote_mru } from "./tool/quote-mru.ts";
 import { lhsQuote, rhsQuote } from "./tool/rel-delta.ts";
 import { relDelta } from "../function/rel-delta.ts";
 import { revert_reason_of } from "../contract/revert-reason.ts";
+import {
+  dispatch_watch,
+  query_event_logs,
+  scan_event_logs,
+} from "./tool/watch.ts";
 
 /**
  * retwap $SOURCE_TOKEN $TARGET_TOKEN [--watch|--watch=<RANGE>] [--options]
@@ -59,18 +62,12 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
       ],
     );
   }
-  const [watch, range] = opt_watch(args);
-  if (watch && range && range[1] === Infinity) {
-    return await execute_watch_all(args, range[0]);
-  }
-  if (watch && range) {
-    return await execute_watch_in(args, range);
-  }
-  if (watch) {
-    return await execute_watch(args);
-  } else {
-    return await execute(args);
-  }
+  return await dispatch_watch(args, {
+    all: execute_watch_all,
+    in: execute_watch_in,
+    live: execute_watch,
+    execute,
+  });
 }
 async function execute_watch_all(
   args: BanqArgs,
@@ -107,43 +104,23 @@ async function execute_watch_all(
   const ORACLE = oracle_contract(signer, run, x(oracle));
   const provider = signer.provider;
   assert(provider, "missing provider");
-  const deploy_block = await blockSearch(provider, x(oracle));
-  const block_number = await provider.getBlockNumber();
-  for (
-    let cursor = deploy_block;
-    cursor <= block_number;
-    cursor += dlt
-  ) {
-    const chunk_end = Math.min(cursor + dlt - 1, block_number);
-    const event_logs = await ORACLE.queryFilter(
-      "Refresh",
-      cursor,
-      chunk_end,
-    );
-    for (const ev_log of event_logs as ethers.EventLog[]) {
-      const [source_address, target_address, quote] = ev_log.args ?? [
-        x(0n),
-        x(0n),
-        0n,
-      ];
-      if (BigInt(source_address) !== source) {
-        continue;
-      }
-      if (BigInt(target_address) !== target) {
-        continue;
-      }
-      emit_record({
-        id: uuidv5(JSON.stringify(ev_log)),
-        filter: "Refresh",
+  await scan_event_logs(
+    ORACLE,
+    "Refresh",
+    provider,
+    x(oracle),
+    dlt,
+    (ev_log) =>
+      emit_refresh(
+        ev_log,
+        source,
+        target,
         source_symbol,
-        source_token: x(source_address),
         target_symbol,
-        target_token: x(target_address),
-        ...quote_mru(quote, run),
-        log: ev_log,
-      });
-    }
-  }
+        run,
+        "Refresh",
+      ),
+  );
   return [
     [source_symbol, target_symbol, JSON.stringify([dlt, Infinity])],
     [BROADCAST],
@@ -183,35 +160,22 @@ async function execute_watch_in(
   const ORACLE = oracle_contract(signer, run, x(oracle));
   const provider = signer.provider;
   assert(provider, "missing provider");
-  const block_number = await provider.getBlockNumber();
-  const [lhs_block, rhs_block] = blockRange(block_number, range);
-  const event_logs = await ORACLE.queryFilter(
+  const event_logs = await query_event_logs(
+    ORACLE,
     "Refresh",
-    lhs_block,
-    rhs_block,
+    provider,
+    range,
   );
-  for (const ev_log of event_logs as ethers.EventLog[]) {
-    const [source_address, target_address, quote] = ev_log.args ?? [
-      x(0n), // 0x0000000000000000000000000000000000000000 address
-      x(0n), // 0x0000000000000000000000000000000000000000 address
-      0n,
-    ];
-    if (BigInt(source_address) !== source) {
-      continue;
-    }
-    if (BigInt(target_address) !== target) {
-      continue;
-    }
-    emit_record({
-      id: uuidv5(JSON.stringify(ev_log)),
-      filter: "Refresh",
+  for (const ev_log of event_logs) {
+    emit_refresh(
+      ev_log,
+      source,
+      target,
       source_symbol,
-      source_token: x(source_address),
       target_symbol,
-      target_token: x(target_address),
-      ...quote_mru(quote, run),
-      log: ev_log,
-    });
+      run,
+      "Refresh",
+    );
   }
   return [
     [source_symbol, target_symbol, JSON.stringify(range)],
@@ -252,34 +216,57 @@ async function execute_watch(
   return await new Promise((_, reject) => {
     provider.on("error", reject);
     ORACLE.on("Refresh", (
-      source_address,
-      target_address,
+      _source_address,
+      _target_address,
       quote,
       ev,
     ) => {
       try {
-        if (BigInt(source_address) !== source) {
-          return;
-        }
-        if (BigInt(target_address) !== target) {
-          return;
-        }
-        emit_record({
-          id: uuidv5(JSON.stringify(ev.log)),
-          filter: ev.filter,
+        emit_refresh(
+          ev.log,
+          source,
+          target,
           source_symbol,
-          source_token: x(source_address),
           target_symbol,
-          target_token: x(target_address),
-          ...quote_mru(quote, run),
-          log: ev.log,
-        });
+          run,
+          ev.filter,
+          quote,
+        );
       } catch (e) {
         console.error(e);
       }
     });
   });
 }
+function emit_refresh(
+  ev_log: ethers.EventLog,
+  source: bigint,
+  target: bigint,
+  source_symbol: string,
+  target_symbol: string,
+  run: RunVersion,
+  filter: string,
+  quote_override?: bigint,
+): void {
+  const [source_address, target_address, quote] = ev_log.args ?? [
+    x(0n),
+    x(0n),
+    0n,
+  ];
+  if (BigInt(source_address) !== source) return;
+  if (BigInt(target_address) !== target) return;
+  emit_record({
+    id: uuidv5(JSON.stringify(ev_log)),
+    filter,
+    source_symbol,
+    source_token: x(source_address),
+    target_symbol,
+    target_token: x(target_address),
+    ...quote_mru(quote_override ?? quote, run),
+    log: ev_log,
+  });
+}
+
 async function execute(
   args: BanqArgs,
 ): Promise<CommandResult> {
@@ -314,10 +301,12 @@ async function execute(
   /// retwap $ORACLE feed
   ///
   const ORACLE = oracle_contract(signer, run, x(oracle));
-  // v11b renamed `refreshed` → `fresh` (v11c keeps the v11b layout)
-  const refreshed = run === "v11b" || run === "v11c"
-    ? await ORACLE.fresh(x(source), x(target))
-    : await ORACLE.refreshed(x(source), x(target));
+  const refreshed = await fresh_of(
+    ORACLE,
+    run,
+    x(source),
+    x(target),
+  );
   const [feed] = await ORACLE.getFeed(x(source), x(target));
   const FEED = feed_contract(signer, x(feed));
   const lhs = await lhsQuote(ORACLE, { amount, source, target });

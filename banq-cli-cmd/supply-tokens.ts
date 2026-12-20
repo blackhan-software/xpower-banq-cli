@@ -1,18 +1,11 @@
-import { parseUnits } from "ethers";
-
 import { arg_amount } from "../arg/arg-amount.ts";
 import { arg_token } from "../arg/arg-token.ts";
-import { opt_contract_run } from "../arg/opt-contract-run.ts";
 import { opt_pool } from "../arg/opt-pool.ts";
 import { opt_gas } from "../arg/opt-gas.ts";
 import { opt_timeout } from "../arg/opt-timeout.ts";
 
 import type { BanqArgs } from "../banq-cli/cli-args.ts";
-import { pool_contract, token_contract } from "../contract/read/contracts.ts";
 import { addressOf as x } from "../function/address.ts";
-import { require_provider } from "../function/provider.ts";
-import { wallet } from "../wallet/index.ts";
-import { discover, resolve_arg_token } from "../env/registry.ts";
 import { BROADCAST, type CommandResult, DRY_RUN } from "./types.ts";
 
 import { approve } from "./tool/approve.ts";
@@ -20,6 +13,7 @@ import { call } from "./tool/call.ts";
 import { list_options } from "./tool/completions.ts";
 import { supply_difficulty_of } from "../contract/read/pow.ts";
 import { pow_send } from "./tool/pow-tx.ts";
+import { prepare_token_command } from "./tool/token-command.ts";
 
 /**
  * supply $AMOUNT $TOKEN [--options]
@@ -34,15 +28,11 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
   if (!args.broadcast) {
     return [[amount, token_arg.symbol], [DRY_RUN]];
   }
-  const { contract_run: run } = opt_contract_run(args);
-  const { signer, account } = await wallet(args);
-  const reg = await discover(require_provider(signer), run);
-  const { address: token, symbol } = resolve_arg_token(token_arg, reg);
+  const { signer, account, token, symbol, value, TOKEN, POOL } =
+    await prepare_token_command(args, token_arg, amount, pool);
   ///
   /// approve token allowance
   ///
-  const TOKEN = token_contract(signer, x(token));
-  const value = parseUnits(`${amount}`, await TOKEN.decimals());
   const reason = await approve(
     TOKEN,
     x(pool),
@@ -56,7 +46,6 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
   ///
   /// supply token amount
   ///
-  const POOL = pool_contract(signer, run, x(pool));
   const difficulty = await supply_difficulty_of(POOL, x(token), value);
   if (difficulty > 0n) {
     const reason = await pow_send({

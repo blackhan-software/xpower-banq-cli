@@ -22,22 +22,11 @@ import {
   HolderTestProvider,
   transfer_log,
 } from "../test/mcp/holder-provider.ts";
+import { wait_for } from "../test/wait-for.ts";
 
 const HOLDER_A = addr(0x5001n);
 const HOLDER_B = addr(0x5002n);
 const HOLDER_C = addr(0x5003n);
-
-async function wait_for(
-  check: () => boolean,
-  timeout_ms = 2_000,
-): Promise<void> {
-  const started = Date.now();
-  while (Date.now() - started < timeout_ms) {
-    if (check()) return;
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-  throw new Error(`condition not met within ${timeout_ms}ms`);
-}
 
 Deno.test("mcp holders index: scans transfer logs and publishes ready holders", async () => {
   const handlers = fixture_handlers();

@@ -1,9 +1,8 @@
 import { parse } from "@std/yaml";
 
 import { ArgumentError, RUN_VERSIONS, type RunVersion } from "../arg/types.ts";
-import { ADDRESS_RX } from "../function/validation.ts";
+import { ADDRESS_RX, HD_PATH_RX } from "../function/validation.ts";
 import type { Config } from "./types.ts";
-const HD_REGEX = /^m(\/\d+'?)+$/;
 
 /**
  * Parse and validate a raw YAML document into a typed {@link Config}.
@@ -49,6 +48,25 @@ export function merge_config(base: Config, over: Config): Config {
   for (const [name, runs] of Object.entries(over.contracts.pool_caps)) {
     pool_caps[name] = { ...base.contracts.pool_caps[name], ...runs };
   }
+  const events: NonNullable<Config["events"]> = {
+    contracts: [
+      ...(base.events?.contracts ?? []),
+      ...(over.events?.contracts ?? []),
+    ],
+  };
+  for (
+    const key of [
+      "window_days",
+      "max_blocks",
+      "deadline_ms",
+      "request_timeout_ms",
+      "chunk_blocks",
+      "chunk_blocks_max",
+    ] as const
+  ) {
+    const value = over.events?.[key] ?? base.events?.[key];
+    if (value !== undefined) events[key] = value;
+  }
   return {
     provider: { urls: over.provider.urls },
     contract_run: over.contract_run ?? base.contract_run,
@@ -62,20 +80,7 @@ export function merge_config(base: Config, over: Config): Config {
       pools,
     },
     contacts: { ...base.contacts, ...over.contacts },
-    events: {
-      contracts: [
-        ...(base.events?.contracts ?? []),
-        ...(over.events?.contracts ?? []),
-      ],
-      window_days: over.events?.window_days ?? base.events?.window_days,
-      max_blocks: over.events?.max_blocks ?? base.events?.max_blocks,
-      deadline_ms: over.events?.deadline_ms ?? base.events?.deadline_ms,
-      request_timeout_ms: over.events?.request_timeout_ms ??
-        base.events?.request_timeout_ms,
-      chunk_blocks: over.events?.chunk_blocks ?? base.events?.chunk_blocks,
-      chunk_blocks_max: over.events?.chunk_blocks_max ??
-        base.events?.chunk_blocks_max,
-    },
+    events,
   };
 }
 
@@ -109,7 +114,7 @@ function validate_sections(obj: Record<string, unknown>): Config {
       );
     }
     if (acct.hd_path !== undefined) {
-      if (typeof acct.hd_path !== "string" || !HD_REGEX.test(acct.hd_path)) {
+      if (typeof acct.hd_path !== "string" || !HD_PATH_RX.test(acct.hd_path)) {
         throw new ArgumentError(`config: invalid accounts.hd_path`);
       }
     }

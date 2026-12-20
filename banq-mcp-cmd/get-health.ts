@@ -1,8 +1,9 @@
 import { Decimal } from "decimal.js";
 
 import { read_health } from "../contract/read/position.ts";
+import { map_limit } from "../function/map-limit.ts";
 import { amount_of, hex } from "./tool/amounts.ts";
-import { AGGREGATE_CONCURRENCY, map_limit } from "./tool/concurrency.ts";
+import { AGGREGATE_CONCURRENCY } from "./tool/concurrency.ts";
 import { pool_contract } from "./tool/contracts.ts";
 import { resolve_pool_scope } from "./tool/pool.ts";
 import { define_tool } from "./tool/define.ts";

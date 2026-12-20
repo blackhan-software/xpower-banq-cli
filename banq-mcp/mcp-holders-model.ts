@@ -1,13 +1,12 @@
 import { ethers } from "ethers";
 
+import { is_zero_address } from "../function/validation.ts";
 import type { RawHolder } from "./mcp-routescan.ts";
 
 const TRANSFER_IFACE = new ethers.Interface([
   "event Transfer(address indexed from, address indexed to, uint256 value)",
 ]);
 export const TRANSFER_TOPIC = TRANSFER_IFACE.getEvent("Transfer")!.topicHash;
-const ZERO_ADDRESS_RE = /^0x0{40}$/i;
-
 export type HolderIndexStatus = "idle" | "indexing" | "ready" | "error";
 
 export type HolderIndexPhase =
@@ -81,10 +80,8 @@ export function decode_transfer(log: ethers.Log): TransferEvent | null {
     if (parsed === null) return null;
     const raw_from = String(parsed.args[0]);
     const raw_to = String(parsed.args[1]);
-    const from = ZERO_ADDRESS_RE.test(raw_from)
-      ? null
-      : ethers.getAddress(raw_from);
-    const to = ZERO_ADDRESS_RE.test(raw_to) ? null : ethers.getAddress(raw_to);
+    const from = is_zero_address(raw_from) ? null : ethers.getAddress(raw_from);
+    const to = is_zero_address(raw_to) ? null : ethers.getAddress(raw_to);
     const value = BigInt(parsed.args[2]);
     if (value === 0n) return null;
     const block = Number(log.blockNumber);

@@ -3,6 +3,7 @@ import { Decimal } from "decimal.js";
 import { z } from "zod";
 
 import { is_event_type } from "../../contract/events/event-catalogue.ts";
+import { RUN_VERSIONS } from "../../contract/version.ts";
 import {
   ADDRESS_RX,
   ORACLE_NAME_RX,
@@ -35,7 +36,7 @@ export const POOL = z.string().regex(
 
 /** Token symbol (`APOW`, `XPOW`, …) or 0x-prefixed 20-byte address. */
 export const TOKEN = z.string().min(1).max(42).refine(
-  (value) => /^0x[0-9a-fA-F]{40}$/.test(value) || value.length <= 32,
+  (value) => ADDRESS_RX.test(value) || value.length <= 32,
   "expected a token symbol (1-32 chars) or a 0x-prefixed 20-byte address",
 );
 
@@ -52,7 +53,7 @@ export const AMOUNT = z.string().regex(
 );
 
 /** Contract run; defaults to the configured run. */
-export const RUN = z.enum(["v11a", "v11b", "v11c"]);
+export const RUN = z.enum(RUN_VERSIONS);
 
 /** RFC 3339 timestamp with an explicit timezone. */
 export const TIMESTAMP = z.string().regex(

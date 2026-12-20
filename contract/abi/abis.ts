@@ -32,73 +32,24 @@ import POSITION_v11c from "./version/position-abi.v11c.json" with {
   type: "json",
 };
 
-export const acma_abi = (v: RunVersion) => {
-  switch (v) {
-    case "v11a":
-      return ACMA_v11a;
-    case "v11b":
-      return ACMA_v11b;
-    case "v11c":
-      return ACMA_v11c;
-  }
-};
-export const pool_abi = (v: RunVersion) => {
-  switch (v) {
-    case "v11a":
-      return POOL_v11a;
-    case "v11b":
-      return POOL_v11b;
-    case "v11c":
-      return POOL_v11c;
-  }
-};
-export const caps_abi = (v: RunVersion) => {
-  switch (v) {
-    case "v11a":
-      return CAPS_v11a;
-    case "v11b":
-      return CAPS_v11b;
-    case "v11c":
-      return CAPS_v11c;
-  }
-};
-export const pols_abi = (v: RunVersion) => {
-  switch (v) {
-    case "v11a":
-      return POLS_v11a;
-    case "v11b":
-      return POLS_v11b;
-    case "v11c":
-      return POLS_v11c;
-  }
-};
-export const vault_abi = (v: RunVersion) => {
-  switch (v) {
-    case "v11a":
-      return VAULT_v11a;
-    case "v11b":
-      return VAULT_v11b;
-    case "v11c":
-      return VAULT_v11c;
-  }
-};
-export const oracle_abi = (v: RunVersion) => {
-  switch (v) {
-    case "v11a":
-      return ORACLE_v11a;
-    case "v11b":
-      return ORACLE_v11b;
-    case "v11c":
-      return ORACLE_v11c;
-  }
-};
-export const position_abi = (v: RunVersion) => {
-  switch (v) {
-    case "v11a":
-      return POSITION_v11a;
-    case "v11b":
-      return POSITION_v11b;
-    case "v11c":
-      return POSITION_v11c;
-  }
-};
+const ABIS = {
+  acma: { v11a: ACMA_v11a, v11b: ACMA_v11b, v11c: ACMA_v11c },
+  caps: { v11a: CAPS_v11a, v11b: CAPS_v11b, v11c: CAPS_v11c },
+  oracle: { v11a: ORACLE_v11a, v11b: ORACLE_v11b, v11c: ORACLE_v11c },
+  pols: { v11a: POLS_v11a, v11b: POLS_v11b, v11c: POLS_v11c },
+  pool: { v11a: POOL_v11a, v11b: POOL_v11b, v11c: POOL_v11c },
+  position: {
+    v11a: POSITION_v11a,
+    v11b: POSITION_v11b,
+    v11c: POSITION_v11c,
+  },
+  vault: { v11a: VAULT_v11a, v11b: VAULT_v11b, v11c: VAULT_v11c },
+} as const;
+
+export const acma_abi = (v: RunVersion) => ABIS.acma[v];
+export const pool_abi = (v: RunVersion) => ABIS.pool[v];
+export const caps_abi = (v: RunVersion) => ABIS.caps[v];
+export const pols_abi = (v: RunVersion) => ABIS.pols[v];
+export const vault_abi = (v: RunVersion) => ABIS.vault[v];
+export const oracle_abi = (v: RunVersion) => ABIS.oracle[v];
+export const position_abi = (v: RunVersion) => ABIS.position[v];

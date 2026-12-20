@@ -1,21 +1,8 @@
 import { assertEquals, assertRejects } from "@std/assert";
 import { makeError } from "ethers";
+import { call_exception } from "../../test/call-exception.ts";
 import { fetch_owner } from "./fetch-owner.ts";
 import { CommandFailure } from "../types.ts";
-
-function callException(reason: string) {
-  return makeError("revert", "CALL_EXCEPTION", {
-    action: "call",
-    data: "0x",
-    reason,
-    transaction: {
-      to: "0x0000000000000000000000000000000000000000",
-      data: "0x",
-    },
-    invocation: null,
-    revert: null,
-  });
-}
 
 /**
  * @group fetch_owner: success
@@ -31,7 +18,7 @@ Deno.test("fetch_owner: returns owner address on success", async () => {
  */
 Deno.test("fetch_owner: CALL_EXCEPTION returns CommandResult", async () => {
   const apow: never = {
-    owner: () => Promise.reject(callException("insufficient balance")),
+    owner: () => Promise.reject(call_exception("insufficient balance")),
   } as never;
   const result = await fetch_owner(apow, "APOW");
   const [, results] = result as [unknown[], unknown[]];

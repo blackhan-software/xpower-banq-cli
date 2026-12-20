@@ -1,21 +1,8 @@
 import { assertEquals, assertRejects } from "@std/assert";
-import { AbiCoder, id, makeError } from "ethers";
+import { AbiCoder, id } from "ethers";
+import { call_exception } from "../../test/call-exception.ts";
 import { pow_send } from "./pow-tx.ts";
 import { CommandFailure } from "../types.ts";
-
-function callException(reason: string) {
-  return makeError("revert", "CALL_EXCEPTION", {
-    action: "call",
-    data: "0x",
-    reason,
-    transaction: {
-      to: "0x0000000000000000000000000000000000000000",
-      data: "0x",
-    },
-    invocation: null,
-    revert: null,
-  });
-}
 
 /**
  * @group pow_send: calldata encoding
@@ -74,7 +61,7 @@ Deno.test("pow_send: CALL_EXCEPTION returns reason", async () => {
       Promise.resolve(
         "0x0000000000000000000000000000000000000001",
       ),
-    sendTransaction: () => Promise.reject(callException("pool paused")),
+    sendTransaction: () => Promise.reject(call_exception("pool paused")),
   };
   const pool = {
     target: "0x0000000000000000000000000000000000000002",

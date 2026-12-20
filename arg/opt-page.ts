@@ -7,65 +7,26 @@ export function opt_page(
   >,
 ): Page {
   return {
-    page: page_of(args),
-    page_size: page_size_of(args),
-    page_step: page_step_of(args),
-    hist_size: hist_size_of(args),
+    page: page_number(args?.page ?? null, "page"),
+    page_size: page_number(args?.page_size ?? null, "page-size", true),
+    page_step: page_number(args?.page_step ?? null, "page-step", true),
+    hist_size: page_number(args?.hist_size ?? null, "hist-size", true),
   };
 }
-function page_of(
-  args?: Partial<Pick<BanqArgs, "page">>,
+
+function page_number(
+  arg: unknown,
+  label: string,
+  positive = false,
 ): number | null {
-  const arg = args?.page ?? null;
   if (arg === null) {
     return null;
   }
-  if (typeof arg === "number") {
-    if (Number.isInteger(arg)) {
-      return arg;
-    }
+  if (
+    typeof arg === "number" && Number.isInteger(arg) &&
+    (!positive || arg > 0)
+  ) {
+    return arg;
   }
-  throw new ArgumentError(`invalid page: ${arg}`);
-}
-function page_size_of(
-  args?: Partial<Pick<BanqArgs, "page_size">>,
-): number | null {
-  const arg = args?.page_size ?? null;
-  if (arg === null) {
-    return null;
-  }
-  if (typeof arg === "number" && arg > 0) {
-    if (Number.isInteger(arg)) {
-      return arg;
-    }
-  }
-  throw new ArgumentError(`invalid page-size: ${arg}`);
-}
-function page_step_of(
-  args?: Partial<Pick<BanqArgs, "page_step">>,
-): number | null {
-  const arg = args?.page_step ?? null;
-  if (arg === null) {
-    return null;
-  }
-  if (typeof arg === "number") {
-    if (Number.isInteger(arg) && arg > 0) {
-      return arg;
-    }
-  }
-  throw new ArgumentError(`invalid page-step: ${arg}`);
-}
-function hist_size_of(
-  args?: Partial<Pick<BanqArgs, "hist_size">>,
-): number | null {
-  const arg = args?.hist_size ?? null;
-  if (arg === null) {
-    return null;
-  }
-  if (typeof arg === "number" && arg > 0) {
-    if (Number.isInteger(arg)) {
-      return arg;
-    }
-  }
-  throw new ArgumentError(`invalid hist-size: ${arg}`);
+  throw new ArgumentError(`invalid ${label}: ${arg}`);
 }

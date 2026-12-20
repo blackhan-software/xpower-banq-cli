@@ -42,6 +42,24 @@ export async function read_health(
   };
 }
 
+async function read_position_contracts(
+  provider: ethers.ContractRunner,
+  pool: ethers.Contract,
+  run: RunVersion,
+  token: bigint,
+) {
+  const [supply_position, borrow_position] = await Promise.all([
+    pool.supplyOf(x(token)) as Promise<string>,
+    pool.borrowOf(x(token)) as Promise<string>,
+  ]);
+  return {
+    S: position_contract(provider, run, supply_position),
+    B: position_contract(provider, run, borrow_position),
+    supply_position,
+    borrow_position,
+  };
+}
+
 /** @returns principal supply/borrow balances and position addresses. */
 export async function read_position_balances(
   provider: ethers.ContractRunner,
@@ -50,12 +68,8 @@ export async function read_position_balances(
   token: bigint,
   user: bigint,
 ): Promise<PositionBalances> {
-  const [sp, bp] = await Promise.all([
-    pool.supplyOf(x(token)) as Promise<string>,
-    pool.borrowOf(x(token)) as Promise<string>,
-  ]);
-  const S = position_contract(provider, run, sp);
-  const B = position_contract(provider, run, bp);
+  const { S, B, supply_position, borrow_position } =
+    await read_position_contracts(provider, pool, run, token);
   const account = x(user);
   const [supply, borrow] = await Promise.all([
     S.balanceOf(account) as Promise<bigint>,
@@ -64,8 +78,8 @@ export async function read_position_balances(
   return {
     supply: BigInt(supply),
     borrow: BigInt(borrow),
-    supply_position: sp,
-    borrow_position: bp,
+    supply_position,
+    borrow_position,
   };
 }
 
@@ -88,12 +102,8 @@ export async function read_position_state(
   user: bigint,
   now_s: bigint,
 ): Promise<PositionState & PositionBalances> {
-  const [sp, bp] = await Promise.all([
-    pool.supplyOf(x(token)) as Promise<string>,
-    pool.borrowOf(x(token)) as Promise<string>,
-  ]);
-  const S = position_contract(provider, run, sp);
-  const B = position_contract(provider, run, bp);
+  const { S, B, supply_position, borrow_position } =
+    await read_position_contracts(provider, pool, run, token);
   const account = x(user);
   const zero = x(0n);
   const [
@@ -124,8 +134,8 @@ export async function read_position_state(
     borrow_lock: lock_values(borrow_lock),
     pool_supply_lock: lock_values(pool_supply_lock),
     pool_borrow_lock: lock_values(pool_borrow_lock),
-    supply_position: sp,
-    borrow_position: bp,
+    supply_position,
+    borrow_position,
   };
 }
 

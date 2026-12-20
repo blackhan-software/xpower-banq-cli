@@ -156,78 +156,53 @@ function configure(
     },
   };
 }
+function match_subplot(
+  subplots: PlotOptions["subplot"],
+  selector: string[],
+): { matched: boolean; log: boolean } {
+  if (typeof subplots !== "string") {
+    return { matched: Boolean(subplots), log: false };
+  }
+  const usbt = power_set("usbt", true);
+  for (const subplot of subplots.split(",")) {
+    const plot = subplot.replace(/-log$/i, "");
+    const is_log = Boolean(subplot.match(/-log$/i));
+    const usbt_like = usbt.some((s) => eq_i(s, plot));
+    const in_words = power_set(plot).some(
+      (s) => s && is_prefix(s, selector),
+    );
+    // plot ~ "usbt" *and* context relevant
+    if (usbt_like && in_words) {
+      return { matched: true, log: is_log };
+    }
+    // ends-with '-log' *and* plot ~ words (or is 'log')
+    if (is_log && is_prefix(plot, selector) || eq_i(subplot, "log")) {
+      return { matched: true, log: true };
+    }
+    // plot ~ words
+    if (is_prefix(plot, selector)) {
+      return { matched: true, log: false };
+    }
+  }
+  return { matched: false, log: false };
+}
 /**
  * Checks if the given subplot should be plotted in log-scale.
  */
 function use_log(
-  { subplot: subplots }: Pick<PlotOptions, "subplot">,
+  { subplot }: Pick<PlotOptions, "subplot">,
   selector: string[] = [],
 ): boolean {
-  if (typeof subplots === "string") {
-    const usbt = power_set("usbt", true);
-    for (const subplot of subplots.split(",")) {
-      const plot = subplot.replace(/-log$/i, "");
-      const usbt_like = usbt.some(
-        (s) => eq_i(s, plot),
-      );
-      const in_words = power_set(plot).some(
-        (s) => s && is_prefix(s, selector),
-      );
-      //
-      // plot ~ "usbt" *and* context relevant
-      //
-      if (usbt_like && in_words) {
-        return Boolean(subplot.match(/-log$/i));
-      }
-      //
-      // ends-with '-log' *and* plot ~ words (or is 'log')
-      //
-      if (
-        subplot.match(/-log$/i) &&
-          is_prefix(plot, selector) || eq_i(subplot, "log")
-      ) {
-        return true;
-      }
-    }
-    return false;
-  }
-  return false;
+  return match_subplot(subplot, selector).log;
 }
 /**
  * Checks if the given subplot should be plotted.
  */
 function use_plot(
-  { subplot: subplots }: Pick<PlotOptions, "subplot">,
+  { subplot }: Pick<PlotOptions, "subplot">,
   selector: string[] = [],
 ): boolean {
-  if (typeof subplots === "string") {
-    const usbt = power_set("usbt", true);
-    for (const subplot of subplots.split(",")) {
-      const plot = subplot.replace(/-log$/i, "");
-      const usbt_like = usbt.some(
-        (s) => eq_i(s, plot),
-      );
-      const in_words = power_set(plot).some(
-        (s) => s && is_prefix(s, selector),
-      );
-      //
-      // plot ~ "usbt" *and* context relevant
-      //
-      if (usbt_like && in_words) {
-        return true;
-      }
-      //
-      // plot ~ words (or is 'log')
-      //
-      if (
-        is_prefix(plot, selector) || eq_i(subplot, "log")
-      ) {
-        return true;
-      }
-    }
-    return false;
-  }
-  return subplots;
+  return match_subplot(subplot, selector).matched;
 }
 /**
  * Returns the clamped value between the given min and max.

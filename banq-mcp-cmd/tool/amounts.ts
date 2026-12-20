@@ -1,8 +1,10 @@
 import { ethers } from "ethers";
 
 import { addressOf as x } from "../../function/address.ts";
+import { iso } from "../../function/iso.ts";
 import { U112_MAX } from "../../contract/read/contracts.ts";
 import type { Amount, Cap, Headroom } from "../types.ts";
+export { sanitize } from "../../function/sanitize.ts";
 
 /**
  * @returns a checksummed address for a bigint address
@@ -80,16 +82,5 @@ export function headroom_of(
 export function iso_of(seconds: bigint | number): string | null {
   const value = Number(seconds);
   if (!Number.isFinite(value) || value <= 0) return null;
-  return new Date(value * 1000).toISOString();
-}
-
-/**
- * Strip control characters and bound the length of attacker-controlled
- * on-chain strings (`symbol()`, `name()`, ACMA labels).
- */
-export function sanitize(text: unknown, max = 64): string {
-  const value = typeof text === "string" ? text : String(text);
-  // deno-lint-ignore no-control-regex
-  const clean = value.replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim();
-  return clean.length > max ? clean.slice(0, max) : clean;
+  return iso(value);
 }

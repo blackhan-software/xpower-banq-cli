@@ -15,43 +15,10 @@ import {
   HolderTestProvider,
   transfer_log,
 } from "../test/mcp/holder-provider.ts";
+import { holder_response, holder_row } from "../test/mcp/holder-fixtures.ts";
+import { wait_for } from "../test/wait-for.ts";
 
 const NOW = Date.UTC(2026, 0, 1, 0, 0, 10);
-
-async function wait_for(
-  check: () => boolean,
-  timeout_ms = 2_000,
-): Promise<void> {
-  const started = Date.now();
-  while (Date.now() - started < timeout_ms) {
-    if (check()) return;
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-  throw new Error(`condition not met within ${timeout_ms}ms`);
-}
-
-function holder_row(
-  address: string,
-  quantity: bigint | string,
-): Record<string, string> {
-  return {
-    TokenHolderAddress: address,
-    TokenHolderQuantity: typeof quantity === "bigint"
-      ? quantity.toString()
-      : quantity,
-  };
-}
-
-function holder_response(
-  result: unknown[],
-  status = "1",
-  message = "OK",
-): Response {
-  return new Response(JSON.stringify({ status, message, result }), {
-    status: 200,
-    headers: { "content-type": "application/json" },
-  });
-}
 
 const HOLDER_A = addr(0x3001n);
 const HOLDER_B = addr(0x3002n);

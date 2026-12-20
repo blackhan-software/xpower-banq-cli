@@ -1,20 +1,7 @@
 import { assertEquals, assertRejects } from "@std/assert";
-import { isCallException, makeError } from "ethers";
+import { isCallException } from "ethers";
+import { call_exception } from "../test/call-exception.ts";
 import { withRetry } from "./with-retry.ts";
-
-function callException(reason: string) {
-  return makeError("revert", "CALL_EXCEPTION", {
-    action: "call",
-    data: "0x",
-    reason,
-    transaction: {
-      to: "0x0000000000000000000000000000000000000000",
-      data: "0x",
-    },
-    invocation: null,
-    revert: null,
-  });
-}
 
 Deno.test("withRetry: success on first attempt", async () => {
   let calls = 0;
@@ -50,7 +37,7 @@ Deno.test("withRetry: CALL_EXCEPTION throws immediately", async () => {
       withRetry(
         () => {
           calls++;
-          return Promise.reject(callException("already initialized"));
+          return Promise.reject(call_exception("already initialized"));
         },
         { maxRetry: 3, delayMs: 0, retryable: (e) => !isCallException(e) },
       ),

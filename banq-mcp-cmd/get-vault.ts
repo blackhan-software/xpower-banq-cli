@@ -3,8 +3,9 @@ import { ethers } from "ethers";
 import { read_wrapper_info } from "../contract/read/wrapper.ts";
 
 import { error_reason } from "../banq-mcp/mcp-errors.ts";
+import { map_limit } from "../function/map-limit.ts";
 import { amount_of, hex, sanitize } from "./tool/amounts.ts";
-import { AGGREGATE_CONCURRENCY, map_limit } from "./tool/concurrency.ts";
+import { AGGREGATE_CONCURRENCY } from "./tool/concurrency.ts";
 import { pool_contract, vault_contract } from "./tool/contracts.ts";
 import { resolve_pool_scope, select_pool_tokens } from "./tool/pool.ts";
 import { decimals_of, symbol_of } from "./tool/token.ts";

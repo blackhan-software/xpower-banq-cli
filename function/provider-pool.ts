@@ -1,4 +1,5 @@
 import { ethers } from "ethers";
+import { sleep } from "./sleep.ts";
 
 /**
  * A failed provider sits out for 1 minute before becoming eligible again.
@@ -458,8 +459,4 @@ function message_of(e: unknown): string {
     return match[1];
   }
   return String(e);
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }

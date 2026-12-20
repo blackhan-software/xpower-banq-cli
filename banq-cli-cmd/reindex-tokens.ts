@@ -10,7 +10,6 @@ import { opt_contract_run } from "../arg/opt-contract-run.ts";
 import { opt_gas } from "../arg/opt-gas.ts";
 import { opt_mode } from "../arg/opt-mode.ts";
 import { opt_pool } from "../arg/opt-pool.ts";
-import { opt_watch } from "../arg/opt-watch.ts";
 import type { Mode } from "../arg/types.ts";
 
 import type { BanqArgs } from "../banq-cli/cli-args.ts";
@@ -23,11 +22,14 @@ import { discover_pools, resolve_arg_token } from "../env/registry.ts";
 import type { Argument } from "./types.ts";
 import { BROADCAST, type CommandResult, DRY_RUN, failure } from "./types.ts";
 
-import { blockRange } from "../function/block-range.ts";
-import { blockSearch } from "../contract/scan/block-search.ts";
 import { list_options } from "./tool/completions.ts";
 import { emit_record } from "./tool/stream-output.ts";
 import { my, positionOf } from "./tool/position-of.ts";
+import {
+  dispatch_watch,
+  query_event_logs,
+  scan_event_logs,
+} from "./tool/watch.ts";
 
 /**
  * reindex $TOKEN --mode={supply,borrow} [--watch|--watch=<RANGE>] [--options]
@@ -48,18 +50,12 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
       ],
     );
   }
-  const [watch, range] = opt_watch(args);
-  if (watch && range && range[1] === Infinity) {
-    return await execute_watch_all(args, range[0]);
-  }
-  if (watch && range) {
-    return await execute_watch_in(args, range);
-  }
-  if (watch) {
-    return await execute_watch(args);
-  } else {
-    return await execute(args);
-  }
+  return await dispatch_watch(args, {
+    all: execute_watch_all,
+    in: execute_watch_in,
+    live: execute_watch,
+    execute,
+  });
 }
 async function execute_watch_all(
   args: BanqArgs,
@@ -87,34 +83,14 @@ async function execute_watch_all(
   const POSITION = position_contract(signer, run, result.position);
   const provider = signer.provider;
   assert(provider, "missing provider");
-  const deploy_block = await blockSearch(provider, result.position);
-  const block_number = await provider.getBlockNumber();
-  for (
-    let cursor = deploy_block;
-    cursor <= block_number;
-    cursor += dlt
-  ) {
-    const chunk_end = Math.min(cursor + dlt - 1, block_number);
-    const event_logs = await POSITION.queryFilter(
-      "Reindex",
-      cursor,
-      chunk_end,
-    );
-    for (const ev_log of event_logs as ethers.EventLog[]) {
-      const [index, util_wad, stamp] = ev_log.args ?? [0n, 0n, 0n];
-      emit_record({
-        id: uuidv5(JSON.stringify(ev_log)),
-        filter: "Reindex",
-        ...index_log(index),
-        util_wad,
-        stamp,
-        symbol,
-        token: x(token),
-        mode,
-        log: ev_log,
-      });
-    }
-  }
+  await scan_event_logs(
+    POSITION,
+    "Reindex",
+    provider,
+    result.position,
+    dlt,
+    (ev_log) => emit_reindex(ev_log, symbol, token, mode),
+  );
   return [
     [my(symbol, mode), JSON.stringify([dlt, Infinity])],
     [BROADCAST],
@@ -144,26 +120,14 @@ async function execute_watch_in(
   const POSITION = position_contract(signer, run, result.position);
   const provider = signer.provider;
   assert(provider, "missing provider");
-  const block_number = await provider.getBlockNumber();
-  const [lhs_block, rhs_block] = blockRange(block_number, range);
-  const event_logs = await POSITION.queryFilter(
+  const event_logs = await query_event_logs(
+    POSITION,
     "Reindex",
-    lhs_block,
-    rhs_block,
+    provider,
+    range,
   );
-  for (const ev_log of event_logs as ethers.EventLog[]) {
-    const [index, util_wad, stamp] = ev_log.args ?? [0n, 0n, 0n];
-    emit_record({
-      id: uuidv5(JSON.stringify(ev_log)),
-      filter: "Reindex",
-      ...index_log(index),
-      util_wad,
-      stamp,
-      symbol,
-      token: x(token),
-      mode,
-      log: ev_log,
-    });
+  for (const ev_log of event_logs) {
+    emit_reindex(ev_log, symbol, token, mode);
   }
   return [
     [my(symbol, mode), JSON.stringify(range)],
@@ -205,7 +169,7 @@ async function execute_watch(
         emit_record({
           id: uuidv5(JSON.stringify(ev.log)),
           filter: ev.filter,
-          ...index_log(index),
+          index_log: index,
           util_wad,
           stamp,
           symbol,
@@ -270,8 +234,22 @@ async function resolve_position(
     throw e;
   }
 }
-function index_log(
-  value: bigint,
-): Record<string, bigint> {
-  return { index_log: value };
+function emit_reindex(
+  ev_log: ethers.EventLog,
+  symbol: string,
+  token: bigint,
+  mode: Mode,
+): void {
+  const [index, util_wad, stamp] = ev_log.args ?? [0n, 0n, 0n];
+  emit_record({
+    id: uuidv5(JSON.stringify(ev_log)),
+    filter: "Reindex",
+    index_log: index,
+    util_wad,
+    stamp,
+    symbol,
+    token: x(token),
+    mode,
+    log: ev_log,
+  });
 }

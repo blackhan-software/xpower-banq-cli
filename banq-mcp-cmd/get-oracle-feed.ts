@@ -1,8 +1,10 @@
 import { ethers } from "ethers";
 
 import { aggregator_contract } from "../contract/read/contracts.ts";
+import { is_zero_address } from "../function/validation.ts";
 import {
   fresh_of as read_fresh_of,
+  quote_metrics_of,
   read_retwap_sample,
   stale_of as read_stale_of,
 } from "../contract/read/oracle.ts";
@@ -196,7 +198,7 @@ function resolve_feed_address(result: ethers.Result): FeedAddressResult {
   const delta_s = result[1] === undefined || result[1] === null
     ? null
     : Number(result[1]);
-  if (/^0x0{40}$/i.test(raw_address)) {
+  if (is_zero_address(raw_address)) {
     return {
       ok: false,
       info: feed_failure("no_feed", undefined, delta_s),
@@ -242,14 +244,15 @@ function quote_metrics(
     return { ...empty, quote_reason: reason, quote_error: error };
   }
   try {
-    const b = BigInt(quote_res.value[0] ?? 0n);
-    const a = BigInt(quote_res.value[1] ?? 0n);
-    const m = (b + a) / 2n;
+    const metrics = quote_metrics_of(
+      BigInt(quote_res.value[0] ?? 0n),
+      BigInt(quote_res.value[1] ?? 0n),
+    );
     return {
-      bid: amount_of(b, target_decimals),
-      ask: amount_of(a, target_decimals),
-      mid: amount_of(m, target_decimals),
-      spread_bps: m > 0n ? Number((a - b) * 10_000n / m) : null,
+      bid: amount_of(metrics.bid, target_decimals),
+      ask: amount_of(metrics.ask, target_decimals),
+      mid: amount_of(metrics.mid, target_decimals),
+      spread_bps: metrics.spread_bps,
       quote_reason: null,
       quote_error: null,
     };

@@ -16,16 +16,12 @@ import {
   ChunkTuner,
   type EventScanHit,
 } from "../contract/events/event-scan.ts";
+import { iso } from "../function/iso.ts";
+import { map_limit } from "../function/map-limit.ts";
+import { sanitize } from "../function/sanitize.ts";
+import { sleep } from "../function/sleep.ts";
+import { is_zero_address } from "../function/validation.ts";
 import { McpError } from "./mcp-errors.ts";
-import {
-  checksum,
-  clean,
-  format_units,
-  is_zero,
-  iso,
-  map_limit,
-  sleep_ms,
-} from "./mcp-events-util.ts";
 
 export const DEFAULT_EVENT_WINDOW_DAYS = 7;
 export const DEFAULT_EVENT_DEADLINE_MS = 10_000;
@@ -220,7 +216,7 @@ export class EventSource {
         last_error = e;
       }
       if (attempt + 1 < this.#block_retry_attempts) {
-        await sleep_ms(this.#block_retry_ms);
+        await sleep(this.#block_retry_ms);
       }
     }
     if (last_was_null || last_error === undefined) {
@@ -590,7 +586,7 @@ export class EventSource {
     const hit = this.#metadata.get(key);
     if (hit !== undefined) return await hit;
     const promise = (async (): Promise<TokenMeta> => {
-      const token = token_contract(this.#provider, checksum(address));
+      const token = token_contract(this.#provider, ethers.getAddress(address));
       const [symbol_result, decimals_result] = await Promise.allSettled([
         token.symbol() as Promise<string>,
         token.decimals() as Promise<bigint>,
@@ -599,7 +595,7 @@ export class EventSource {
       let decimals: number | null = null;
       let reason: string | null = null;
       if (symbol_result.status === "fulfilled") {
-        symbol = clean(symbol_result.value);
+        symbol = sanitize(symbol_result.value);
       } else {
         reason = "symbol_unavailable";
       }
@@ -614,7 +610,7 @@ export class EventSource {
         reason = "decimals_unavailable";
       }
       return {
-        address: checksum(address),
+        address: ethers.getAddress(address),
         symbol,
         decimals,
         reason,
@@ -634,8 +630,11 @@ export class EventSource {
     const hit = this.#assets.get(key);
     if (hit !== undefined) return await hit;
     const promise = (async () => {
-      const contract = wrapper_contract(this.#provider, checksum(address));
-      return checksum(String(await contract.asset()));
+      const contract = wrapper_contract(
+        this.#provider,
+        ethers.getAddress(address),
+      );
+      return ethers.getAddress(String(await contract.asset()));
     })();
     this.#assets.set(key, promise);
     try {
@@ -677,12 +676,12 @@ export class EventSource {
         return;
       }
       const key = `${contract.family}:${
-        checksum(contract.address).toLowerCase()
+        ethers.getAddress(contract.address).toLowerCase()
       }`;
       if (!out.has(key)) {
         out.set(key, {
           ...contract,
-          address: checksum(contract.address),
+          address: ethers.getAddress(contract.address),
         });
       }
     };
@@ -693,7 +692,7 @@ export class EventSource {
     if (pool_entries.length === 0) {
       const reg = await this.#registry();
       pool_entries = [...reg.pools.entries()].map(([name, address]) => ({
-        address: checksum(ethers.hexlify(ethers.toBeHex(address, 20))),
+        address: ethers.getAddress(ethers.hexlify(ethers.toBeHex(address, 20))),
         run: this.#run,
         family: "pool" as const,
         pool: name,
@@ -761,10 +760,10 @@ export class EventSource {
       const contract = pool_contract(
         this.#provider,
         pool.run,
-        checksum(pool.address),
+        ethers.getAddress(pool.address),
       );
       const tokens_raw = await contract.tokens() as string[];
-      return tokens_raw.map((token) => checksum(token));
+      return tokens_raw.map((token) => ethers.getAddress(token));
     })();
     this.#tokens.set(key, promise);
     try {
@@ -786,7 +785,7 @@ export class EventSource {
       const contract = pool_contract(
         this.#provider,
         pool.run,
-        checksum(pool.address),
+        ethers.getAddress(pool.address),
       );
       const tokens = await this.#pool_tokens(pool);
       const out: EventContractManifest[] = [];
@@ -797,8 +796,8 @@ export class EventSource {
             contract.borrowOf(token) as Promise<string>,
           ]);
           for (const position of [supply_raw, borrow_raw]) {
-            const address = checksum(position);
-            if (!is_zero(address)) {
+            const address = ethers.getAddress(position);
+            if (!is_zero_address(address)) {
               out.push({
                 address,
                 run: pool.run,
@@ -809,8 +808,10 @@ export class EventSource {
             }
           }
         } else if (family === "vault") {
-          const vault = checksum(await contract.vaultOf(token) as string);
-          if (!is_zero(vault)) {
+          const vault = ethers.getAddress(
+            await contract.vaultOf(token) as string,
+          );
+          if (!is_zero_address(vault)) {
             out.push({
               address: vault,
               run: pool.run,
@@ -951,7 +952,7 @@ export class EventSource {
         const raw = BigInt(amount.raw);
         const value = meta?.decimals === null || meta?.decimals === undefined
           ? null
-          : format_units(raw, meta.decimals);
+          : ethers.formatUnits(raw, meta.decimals);
         amounts[amount.name] = {
           raw: amount.raw,
           value,

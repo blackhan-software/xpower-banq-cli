@@ -1,7 +1,8 @@
 import type { ethers } from "ethers";
 
+import { map_limit } from "../function/map-limit.ts";
 import { cap_of, headroom_of, hex } from "./tool/amounts.ts";
-import { AGGREGATE_CONCURRENCY, map_limit } from "./tool/concurrency.ts";
+import { AGGREGATE_CONCURRENCY } from "./tool/concurrency.ts";
 import { pool_contract } from "./tool/contracts.ts";
 import { token_market } from "./tool/market.ts";
 import { resolve_pool_scope, select_pool_tokens } from "./tool/pool.ts";

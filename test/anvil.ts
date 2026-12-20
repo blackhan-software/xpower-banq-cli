@@ -1,6 +1,7 @@
 import { AbiCoder, ethers, solidityPackedKeccak256 } from "ethers";
 import { discover, resolve_token } from "../env/registry.ts";
 import { addressOf } from "../function/address.ts";
+import { sleep } from "../function/sleep.ts";
 import type { RunVersion } from "../arg/types.ts";
 import type { BanqArgs } from "../banq-cli/cli-args.ts";
 import { parseProviderUrls } from "../arg/opt-provider-url.ts";
@@ -48,10 +49,6 @@ export type AnvilInstance = {
   fundToken: (symbol: string, account: string, amount: bigint) => Promise<void>;
   rpc: (method: string, params?: unknown[]) => Promise<unknown>;
 };
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
 
 function fork_urls(): string[] {
   const override = Deno.env.get("ANVIL_FORK_URL");

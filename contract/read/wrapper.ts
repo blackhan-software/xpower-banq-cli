@@ -2,6 +2,7 @@ import { ethers } from "ethers";
 
 import { wrapper_contract } from "./contracts.ts";
 import { addressOf as x } from "../../function/address.ts";
+import { is_zero_address } from "../../function/validation.ts";
 
 export type WrapperFailure =
   | "wrapper_unavailable"
@@ -64,7 +65,7 @@ export async function read_wrapper_ref(
     return { ok: false, reason: "wrapper_unavailable", cause: e };
   }
   const raw_address = String(result[0] ?? "");
-  if (/^0x0{40}$/i.test(raw_address)) {
+  if (is_zero_address(raw_address)) {
     return { ok: false, reason: "no_wrapper" };
   }
   let address: string;
@@ -83,6 +84,27 @@ export async function read_wrapper_ref(
   };
 }
 
+async function read_wrapper_common<R>(
+  W: ethers.Contract,
+  extra: Promise<R>,
+) {
+  const [asset_raw, symbol, decimals_raw, total_assets_raw, extra_value] =
+    await Promise.all([
+      W.asset() as Promise<string>,
+      W.symbol() as Promise<string>,
+      W.decimals() as Promise<bigint>,
+      W.totalAssets() as Promise<bigint>,
+      extra,
+    ]);
+  return {
+    asset: ethers.getAddress(String(asset_raw)),
+    symbol: String(symbol),
+    decimals: Number(decimals_raw),
+    total_assets: BigInt(total_assets_raw),
+    extra: extra_value,
+  };
+}
+
 /**
  * Read wrapper metadata (asset, symbol, decimals, totals) for a pool token.
  */
@@ -95,29 +117,20 @@ export async function read_wrapper_info(
   const { ref } = ref_result;
   const W = ref.contract;
   try {
-    const [
-      asset_raw,
-      symbol,
-      decimals_raw,
-      total_assets_raw,
-      total_supply_raw,
-    ] = await Promise.all([
-      W.asset() as Promise<string>,
-      W.symbol() as Promise<string>,
-      W.decimals() as Promise<bigint>,
-      W.totalAssets() as Promise<bigint>,
+    const common = await read_wrapper_common(
+      W,
       W.totalSupply() as Promise<bigint>,
-    ]);
+    );
     return {
       ok: true,
       contract: W,
       wrapper: {
         address: ref.address,
-        asset: ethers.getAddress(String(asset_raw)),
-        symbol: String(symbol),
-        decimals: Number(decimals_raw),
-        total_supply: BigInt(total_supply_raw),
-        total_assets: BigInt(total_assets_raw),
+        asset: common.asset,
+        symbol: common.symbol,
+        decimals: common.decimals,
+        total_supply: BigInt(common.extra),
+        total_assets: common.total_assets,
         delta_s: ref.delta_s,
       },
     };
@@ -140,15 +153,11 @@ export async function read_wrapper_position(
   const W = ref.contract;
   const user_address = typeof user === "bigint" ? x(user) : user;
   try {
-    const [asset_raw, symbol, decimals_raw, shares_raw, total_assets_raw] =
-      await Promise.all([
-        W.asset() as Promise<string>,
-        W.symbol() as Promise<string>,
-        W.decimals() as Promise<bigint>,
-        W.balanceOf(user_address) as Promise<bigint>,
-        W.totalAssets() as Promise<bigint>,
-      ]);
-    const shares = BigInt(shares_raw);
+    const common = await read_wrapper_common(
+      W,
+      W.balanceOf(user_address) as Promise<bigint>,
+    );
+    const shares = BigInt(common.extra);
     const assets_raw = shares === 0n
       ? 0n
       : BigInt(await W.convertToAssets(shares) as bigint);
@@ -156,12 +165,12 @@ export async function read_wrapper_position(
       ok: true,
       wrapper: {
         address: ref.address,
-        asset: ethers.getAddress(String(asset_raw)),
-        symbol: String(symbol),
-        decimals: Number(decimals_raw),
+        asset: common.asset,
+        symbol: common.symbol,
+        decimals: common.decimals,
         shares,
         assets: assets_raw,
-        total_assets: BigInt(total_assets_raw),
+        total_assets: common.total_assets,
         delta_s: ref.delta_s,
       },
     };

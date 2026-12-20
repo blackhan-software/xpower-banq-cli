@@ -43,6 +43,16 @@ export type OracleQuote = {
   spread_bps: number | null;
 };
 
+export function quote_metrics_of(bid: bigint, ask: bigint) {
+  const mid = (bid + ask) / 2n;
+  return {
+    bid,
+    ask,
+    mid,
+    spread_bps: mid > 0n ? Number((ask - bid) * 10_000n / mid) : null,
+  };
+}
+
 /** @returns quote/bid/ask/mid/spread for one oracle direction. */
 export async function read_oracle_quote(
   oracle: ethers.Contract,
@@ -56,15 +66,13 @@ export async function read_oracle_quote(
     oracle.maxQuote(amount, source, target) as Promise<bigint>,
   ]);
   const quote_raw = BigInt(quote);
-  const bid_raw = BigInt(bid);
-  const ask_raw = BigInt(ask);
-  const mid = (bid_raw + ask_raw) / 2n;
+  const metrics = quote_metrics_of(BigInt(bid), BigInt(ask));
   return {
     quote: quote_raw,
-    bid: bid_raw,
-    ask: ask_raw,
-    mid,
-    spread_bps: mid > 0n ? Number((ask_raw - bid_raw) * 10_000n / mid) : null,
+    bid: metrics.bid,
+    ask: metrics.ask,
+    mid: metrics.mid,
+    spread_bps: metrics.spread_bps,
   };
 }
 

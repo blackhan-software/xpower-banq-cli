@@ -1,21 +1,8 @@
 import { assertEquals, assertRejects } from "@std/assert";
 import { makeError } from "ethers";
+import { call_exception } from "../../test/call-exception.ts";
 import { call } from "./call.ts";
 import { BROADCAST, CommandFailure } from "../types.ts";
-
-function callException(reason: string) {
-  return makeError("revert", "CALL_EXCEPTION", {
-    action: "call",
-    data: "0x",
-    reason,
-    transaction: {
-      to: "0x0000000000000000000000000000000000000000",
-      data: "0x",
-    },
-    invocation: null,
-    revert: null,
-  });
-}
 
 /**
  * @group call: success
@@ -32,7 +19,7 @@ Deno.test("call: success returns [args, [BROADCAST]]", async () => {
  */
 Deno.test("call: CALL_EXCEPTION returns [args, [reason]]", async () => {
   const result = await call(
-    () => Promise.reject(callException("insufficient balance")),
+    () => Promise.reject(call_exception("insufficient balance")),
     [1.0, "APOW"],
   );
   const [args, results] = result;

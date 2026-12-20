@@ -1,20 +1,10 @@
 import { assertEquals, assertThrows } from "@std/assert";
 import { opt_oracle } from "./opt-oracle.ts";
 import { ArgumentError } from "./types.ts";
-import { type Registry, resolve_arg_oracle } from "../env/registry.ts";
+import { resolve_arg_oracle } from "../env/registry.ts";
+import { empty_registry } from "../test/fake-registry.ts";
 
 const OPTS = { permissions: { env: true } };
-
-function fake_reg(): Registry {
-  return {
-    tokens: new Map(),
-    byAddress: new Map(),
-    oracles: new Map(),
-    acma: 0n,
-    pools: new Map(),
-    caps: 0n,
-  };
-}
 
 Deno.test("opt_oracle [T000]", OPTS, () => {
   const { address, name } = opt_oracle({ oracle: "T000" });
@@ -37,7 +27,7 @@ Deno.test("opt_oracle [unknown] lenient offline", OPTS, () => {
   assertEquals(address, 0n);
 });
 Deno.test("resolve_arg_oracle maps name to address", OPTS, () => {
-  const reg = fake_reg();
+  const reg = empty_registry();
   reg.oracles.set("T000", 0x456n);
   assertEquals(resolve_arg_oracle(opt_oracle({ oracle: "T000" }), reg), {
     address: 0x456n,
@@ -46,7 +36,7 @@ Deno.test("resolve_arg_oracle maps name to address", OPTS, () => {
 });
 Deno.test("resolve_arg_oracle [unknown] throws", OPTS, () => {
   assertThrows(
-    () => resolve_arg_oracle(opt_oracle({ oracle: "T999" }), fake_reg()),
+    () => resolve_arg_oracle(opt_oracle({ oracle: "T999" }), empty_registry()),
     ArgumentError,
     "invalid oracle: T999",
   );

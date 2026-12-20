@@ -9,10 +9,9 @@ import {
   LOCK_BONUS_ID,
   LOCK_MALUS_ID,
   param_of,
-  pool_contract,
   position_contract,
 } from "./tool/contracts.ts";
-import { resolve_pool } from "./tool/pool.ts";
+import { pool_metadata, resolve_pool } from "./tool/pool.ts";
 import { decimals_of, symbol_of } from "./tool/token.ts";
 import { define_tool } from "./tool/define.ts";
 import { render_get_pool_config } from "./prompts/summary.ts";
@@ -231,18 +230,12 @@ export async function get_pool_config(
 ) {
   const pool = await resolve_pool(ctx, args.pool);
   const reg = await ctx.registry();
-  const POOL = pool_contract(ctx, pool.address);
   const block_number = await ctx.provider.getBlockNumber();
-  const [token_addrs, oracle] = await Promise.all([
-    POOL.tokens() as Promise<string[]>,
-    POOL.oracle() as Promise<string>,
-  ]);
-  const oracle_name = reg.byAddress.get(BigInt(oracle)) ?? oracle;
+  const metadata = await pool_metadata(ctx, pool, reg);
 
   const rows = await ctx.call(async () => {
-    const tokens: bigint[] = token_addrs.map((t) => BigInt(t));
     return await Promise.all(
-      tokens.map((token) => token_config(ctx, POOL, token)),
+      metadata.tokens.map((token) => token_config(ctx, metadata.POOL, token)),
     );
   });
 
@@ -251,7 +244,7 @@ export async function get_pool_config(
     run: ctx.run,
     block_number,
     pool: { name: pool.name, address: hex(pool.address) },
-    oracle: { name: oracle_name, address: ethers.getAddress(oracle) },
+    oracle: metadata.oracle,
     tokens: rows,
   };
   return structured;

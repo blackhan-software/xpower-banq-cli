@@ -5,6 +5,8 @@ import {
   EVENT_TYPES,
   is_event_type,
 } from "../contract/events/event-catalogue.ts";
+import { RUN_VERSIONS } from "../contract/version.ts";
+import { ADDRESS_RX, POOL_NAME_RX } from "../function/validation.ts";
 import { McpError } from "./mcp-errors.ts";
 
 export const CURSOR_VERSION = 1;
@@ -103,7 +105,8 @@ function validate_query(value: unknown): NormalizedEventQuery {
   const run = value.run;
   if (
     run !== undefined &&
-    run !== "v11a" && run !== "v11b" && run !== "v11c"
+    (typeof run !== "string" ||
+      !RUN_VERSIONS.includes(run as RunVersion))
   ) {
     throw cursor_error("query run is invalid");
   }
@@ -129,17 +132,15 @@ function validate_query(value: unknown): NormalizedEventQuery {
     return item;
   };
   const pool = optional_text("pool");
-  if (pool !== undefined && !/^[Pp]\d{3}$/.test(pool)) {
+  if (pool !== undefined && !POOL_NAME_RX.test(pool)) {
     throw cursor_error("query pool is invalid");
   }
   const token = optional_text("token");
-  if (
-    token !== undefined && !/^0x[0-9a-fA-F]{40}$/.test(token)
-  ) {
+  if (token !== undefined && !ADDRESS_RX.test(token)) {
     throw cursor_error("query token is invalid");
   }
   const user = optional_text("user");
-  if (user !== undefined && !/^0x[0-9a-fA-F]{40}$/.test(user)) {
+  if (user !== undefined && !ADDRESS_RX.test(user)) {
     throw cursor_error("query user is invalid");
   }
   return {

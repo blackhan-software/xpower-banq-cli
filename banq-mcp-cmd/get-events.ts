@@ -14,6 +14,7 @@ import {
   scan_events,
 } from "../contract/events/event-scan.ts";
 import type { McpError } from "../banq-mcp/mcp-errors.ts";
+import { with_timeout } from "../function/with-timeout.ts";
 import {
   decode_cursor,
   encode_cursor,
@@ -249,18 +250,7 @@ function timeout_after<T>(
   ms: number,
   make_error: () => McpError,
 ): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  return Promise.race([
-    promise,
-    new Promise<never>((_, reject) => {
-      timer = setTimeout(
-        () => reject(make_error()),
-        Math.max(1, ms),
-      );
-    }),
-  ]).finally(() => {
-    if (timer !== undefined) clearTimeout(timer);
-  });
+  return with_timeout(promise, Math.max(1, ms), make_error);
 }
 
 async function resolve_event_request(

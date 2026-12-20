@@ -1,8 +1,7 @@
-import { ethers } from "ethers";
+import type { ethers } from "ethers";
 
 import { cap_of, hex } from "./tool/amounts.ts";
-import { pool_contract } from "./tool/contracts.ts";
-import { all_pools } from "./tool/pool.ts";
+import { all_pools, pool_metadata } from "./tool/pool.ts";
 import { decimals_of, symbol_of } from "./tool/token.ts";
 import { define_tool } from "./tool/define.ts";
 import { render_list_pools } from "./prompts/summary.ts";
@@ -21,14 +20,13 @@ export async function list_pools(ctx: McpContext) {
     () =>
       Promise.all(
         pools.map(async (pool) => {
-          const POOL = pool_contract(ctx, pool.address);
-          const [token_addrs, oracle] = await Promise.all([
-            POOL.tokens() as Promise<string[]>,
-            POOL.oracle() as Promise<string>,
-          ]);
+          const { POOL, tokens: token_addrs, oracle } = await pool_metadata(
+            ctx,
+            pool,
+            reg,
+          );
           const tokens = await Promise.all(
-            token_addrs.map(async (address) => {
-              const token = BigInt(address);
+            token_addrs.map(async (token) => {
               const [symbol, decimals, cap_s, cap_b] = await Promise.all([
                 symbol_of(ctx, token),
                 decimals_of(ctx, token),
@@ -44,11 +42,10 @@ export async function list_pools(ctx: McpContext) {
               };
             }),
           );
-          const oracle_name = reg.byAddress.get(BigInt(oracle)) ?? oracle;
           return {
             pool: pool.name,
             address: hex(pool.address),
-            oracle: { name: oracle_name, address: ethers.getAddress(oracle) },
+            oracle,
             tokens,
           };
         }),

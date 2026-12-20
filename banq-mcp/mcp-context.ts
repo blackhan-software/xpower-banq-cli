@@ -4,6 +4,7 @@ import type { RunVersion } from "../arg/types.ts";
 import type { Network } from "../cfg/network.ts";
 import { discover, type Registry } from "../env/registry.ts";
 import { provider_ring } from "../function/provider.ts";
+import { with_timeout } from "../function/with-timeout.ts";
 import { McpError } from "./mcp-errors.ts";
 import { HolderIndex } from "./mcp-holders-index.ts";
 import { type EventContractManifest, EventSource } from "./mcp-events.ts";
@@ -144,26 +145,11 @@ export function context(options: ContextOptions): McpContext {
     fn: () => Promise<T>,
     ms: number = timeout_ms,
   ): Promise<T> => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      return await Promise.race([
-        fn(),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(
-            () =>
-              reject(
-                new McpError(
-                  "timeout",
-                  `tool call exceeded ${ms}ms`,
-                ),
-              ),
-            ms,
-          );
-        }),
-      ]);
-    } finally {
-      if (timer !== undefined) clearTimeout(timer);
-    }
+    return await with_timeout(
+      fn(),
+      ms,
+      () => new McpError("timeout", `tool call exceeded ${ms}ms`),
+    );
   };
 
   const memo = <T>(key: string, fn: () => Promise<T>): Promise<T> => {
