@@ -1,0 +1,225 @@
+import { assertEquals, assertRejects } from "@std/assert";
+import { ethers } from "ethers";
+
+import { ArgumentError } from "../arg/types.ts";
+import { pool_abi } from "../contract/abi/abis.ts";
+import type { Config } from "../cfg/types.ts";
+import {
+  addr,
+  fixture_registry,
+  POOL,
+  RUN,
+  TOKEN_A,
+  USER,
+  WAD,
+} from "../test/mcp/fixture.ts";
+import { event_log, EventTestProvider } from "../test/mcp/event-provider.ts";
+import { parse } from "./args.ts";
+import { idx_context } from "./context.ts";
+import { events } from "./events.ts";
+
+const IFACE = new ethers.Interface(pool_abi(RUN));
+
+function config(): Config {
+  return {
+    provider: { urls: ["https://rpc.example"] },
+    contract_run: RUN,
+    contracts: {
+      caps: {},
+      pool_caps: {},
+      pools: { P000: { [RUN]: addr(POOL) } },
+    },
+  };
+}
+
+function supply(provider: EventTestProvider, block: number) {
+  return event_log({
+    address: addr(POOL),
+    interface: IFACE,
+    event: "Supply",
+    args: [addr(USER), addr(TOKEN_A), 5n * WAD, 2n * WAD, 1n],
+    block,
+    block_hash: provider.block_hash(block),
+  });
+}
+
+function provider_with_supplies(): EventTestProvider {
+  const provider = new EventTestProvider();
+  provider.logs = [supply(provider, 10), supply(provider, 190)];
+  return provider;
+}
+
+function ctx_for(provider: EventTestProvider) {
+  return idx_context({
+    network: "testnet",
+    run: RUN,
+    config: config(),
+    provider,
+    cache_root: Deno.makeTempDirSync(),
+    registry: () => Promise.resolve(fixture_registry()),
+  });
+}
+
+Deno.test("idx events: scans range and reports enriched events + scan metadata", async () => {
+  const provider = provider_with_supplies();
+  const ctx = ctx_for(provider);
+  try {
+    const result = await events(
+      ctx,
+      parse([
+        "events",
+        "--pool",
+        "P000",
+        "--type",
+        "pool.supply",
+        "--from-block",
+        "0",
+        "--to-block",
+        "200",
+        "--limit",
+        "10",
+      ]),
+    );
+    const data = result.data as {
+      query: { types: string[]; order: string; from_block: number };
+      range: { defaulted: boolean; anchor_block: number };
+      events: { block: { number: number }; type: string }[];
+      page: { returned: number; has_more: boolean };
+      scan: { complete: boolean; chunks: number };
+    };
+    assertEquals(data.query.types, ["pool.supply"]);
+    assertEquals(data.query.order, "desc");
+    assertEquals(data.query.from_block, 0);
+    assertEquals(data.range.anchor_block, 200);
+    assertEquals(data.range.defaulted, false);
+    assertEquals(data.events.map((event) => event.block.number), [190, 10]);
+    assertEquals(data.events.map((event) => event.type), [
+      "pool.supply",
+      "pool.supply",
+    ]);
+    assertEquals(data.page.returned, 2);
+    assertEquals(data.page.has_more, false);
+    assertEquals(data.scan.complete, true);
+    assertEquals(data.scan.chunks >= 1, true);
+    assertEquals(result.text.includes("block 190 pool.supply"), true);
+  } finally {
+    ctx.destroy();
+    Deno.removeSync(ctx.cache_root, { recursive: true });
+  }
+});
+
+Deno.test("idx events: limit reports incomplete page without cursor", async () => {
+  const provider = provider_with_supplies();
+  const ctx = ctx_for(provider);
+  try {
+    const result = await events(
+      ctx,
+      parse([
+        "events",
+        "--pool",
+        "P000",
+        "--type",
+        "pool.supply",
+        "--from-block",
+        "0",
+        "--to-block",
+        "200",
+        "--order",
+        "asc",
+        "--limit",
+        "1",
+      ]),
+    );
+    const data = result.data as {
+      events: { block: { number: number } }[];
+      page: { has_more: boolean };
+      scan: { complete: boolean };
+    };
+    assertEquals(data.events.map((event) => event.block.number), [10]);
+    assertEquals(data.page.has_more, true);
+    assertEquals(data.scan.complete, false);
+  } finally {
+    ctx.destroy();
+    Deno.removeSync(ctx.cache_root, { recursive: true });
+  }
+});
+
+Deno.test("idx events: rejects invalid type, user, token and limit", async () => {
+  const provider = provider_with_supplies();
+  const ctx = ctx_for(provider);
+  try {
+    await assertRejects(
+      () =>
+        events(
+          ctx,
+          parse([
+            "events",
+            "--type",
+            "pool.nope",
+            "--from-block",
+            "0",
+            "--to-block",
+            "200",
+          ]),
+        ),
+      ArgumentError,
+      "invalid event type",
+    );
+    await assertRejects(
+      () =>
+        events(
+          ctx,
+          parse([
+            "events",
+            "--user",
+            "nope",
+            "--from-block",
+            "0",
+            "--to-block",
+            "200",
+          ]),
+        ),
+      ArgumentError,
+      "invalid user address",
+    );
+    await assertRejects(
+      () =>
+        events(
+          ctx,
+          parse([
+            "events",
+            "--token",
+            "NOPE",
+            "--from-block",
+            "0",
+            "--to-block",
+            "200",
+          ]),
+        ),
+      ArgumentError,
+      "unknown token",
+    );
+    await assertRejects(
+      () =>
+        events(
+          ctx,
+          parse([
+            "events",
+            "--type",
+            "pool.supply",
+            "--from-block",
+            "0",
+            "--to-block",
+            "200",
+            "--limit",
+            "101",
+          ]),
+        ),
+      ArgumentError,
+      "invalid limit",
+    );
+  } finally {
+    ctx.destroy();
+    Deno.removeSync(ctx.cache_root, { recursive: true });
+  }
+});

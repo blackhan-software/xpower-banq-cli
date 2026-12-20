@@ -1,0 +1,194 @@
+import { assertEquals, assertRejects } from "@std/assert";
+import { ethers } from "ethers";
+
+import { ArgumentError } from "../arg/types.ts";
+import { acma_abi } from "../contract/abi/abis.ts";
+import { list_acma_cache } from "../banq-idx/acma/acma-cache.ts";
+import type { Config } from "../cfg/types.ts";
+import {
+  ACMA,
+  addr,
+  fixture_handlers,
+  FixtureProvider,
+  POOL,
+  RUN,
+} from "../test/mcp/fixture.ts";
+import { event_log, EventTestProvider } from "../test/mcp/event-provider.ts";
+import { parse } from "./args.ts";
+import { idx_context } from "./context.ts";
+import { roles } from "./roles.ts";
+
+const CONFIG: Config = {
+  provider: { urls: ["https://rpc.example"] },
+  contract_run: RUN,
+  contracts: { caps: {}, pool_caps: {}, pools: {} },
+};
+
+function acma_provider(head = 100): EventTestProvider {
+  const provider = new EventTestProvider(fixture_handlers(), head);
+  const iface = new ethers.Interface(acma_abi(RUN));
+  provider.logs = [
+    event_log({
+      address: addr(ACMA),
+      interface: iface,
+      event: "RoleLabel",
+      args: [10n, "MY_ROLE"],
+      block: 50,
+    }),
+  ];
+  return provider;
+}
+
+Deno.test("idx roles: scans, reconstructs state and writes cache", async () => {
+  const root = Deno.makeTempDirSync();
+  try {
+    const provider = acma_provider();
+    const ctx = idx_context({
+      network: "testnet",
+      run: RUN,
+      config: CONFIG,
+      provider,
+      cache_root: root,
+      registry: () => Promise.reject(new Error("registry not needed")),
+    });
+    const result = await roles(
+      ctx,
+      parse([
+        "roles",
+        "--acma",
+        addr(ACMA),
+        "--from-block",
+        "40",
+        "--to-block",
+        "100",
+      ]),
+    );
+    const data = result.data as {
+      acma: string;
+      events_count: number;
+      role_count: number;
+      roles: { label: string }[];
+      cache_before: unknown;
+      cache_after: { from_block: number; to_block: number; events: number };
+    };
+    assertEquals(data.acma, addr(ACMA));
+    assertEquals(data.events_count, 1);
+    assertEquals(data.cache_before, null);
+    assertEquals(data.cache_after.from_block, 40);
+    assertEquals(data.cache_after.to_block, 100);
+    assertEquals(data.roles.some((role) => role.label === "MY_ROLE"), true);
+    assertEquals(data.role_count >= 3, true);
+    const files = list_acma_cache(root, 43113);
+    assertEquals(files.length, 1);
+    assertEquals(files[0].valid, true);
+    assertEquals(result.text.includes("cache after: 40..100"), true);
+  } finally {
+    Deno.removeSync(root, { recursive: true });
+  }
+});
+
+Deno.test("idx roles: --no-cache scans without writing cache", async () => {
+  const root = Deno.makeTempDirSync();
+  try {
+    const ctx = idx_context({
+      network: "testnet",
+      run: RUN,
+      config: CONFIG,
+      provider: acma_provider(),
+      cache_root: root,
+    });
+    const result = await roles(
+      ctx,
+      parse([
+        "roles",
+        "--acma",
+        addr(ACMA),
+        "--from-block",
+        "40",
+        "--to-block",
+        "100",
+        "--no-cache",
+      ]),
+    );
+    const data = result.data as { cache_after: unknown; events_count: number };
+    assertEquals(data.events_count, 1);
+    assertEquals(data.cache_after, null);
+    assertEquals(list_acma_cache(root).length, 0);
+  } finally {
+    Deno.removeSync(root, { recursive: true });
+  }
+});
+
+Deno.test("idx roles: resolves ACMA from pool authority", async () => {
+  const root = Deno.makeTempDirSync();
+  try {
+    const provider = new FixtureProvider(fixture_handlers(), 100);
+    const ctx = idx_context({
+      network: "testnet",
+      run: RUN,
+      config: CONFIG,
+      provider,
+      cache_root: root,
+      registry: () =>
+        Promise.resolve({
+          tokens: new Map(),
+          byAddress: new Map(),
+          oracles: new Map(),
+          acma: BigInt(addr(ACMA)),
+          pools: new Map([["P000", BigInt(addr(POOL))]]),
+          caps: 0n,
+        }),
+    });
+    const result = await roles(
+      ctx,
+      parse([
+        "roles",
+        "--pool",
+        "P000",
+        "--from-block",
+        "40",
+        "--to-block",
+        "100",
+      ]),
+    );
+    const data = result.data as { acma: string; pool: string | null };
+    assertEquals(data.acma, addr(ACMA));
+    assertEquals(data.pool, "P000");
+  } finally {
+    Deno.removeSync(root, { recursive: true });
+  }
+});
+
+Deno.test("idx roles: rejects unknown pool and invalid acma", async () => {
+  const root = Deno.makeTempDirSync();
+  try {
+    const ctx = idx_context({
+      network: "testnet",
+      run: RUN,
+      config: CONFIG,
+      provider: new FixtureProvider(fixture_handlers()),
+      cache_root: root,
+      registry: () =>
+        Promise.resolve({
+          tokens: new Map(),
+          byAddress: new Map(),
+          oracles: new Map(),
+          acma: 0n,
+          pools: new Map(),
+          caps: 0n,
+        }),
+    });
+    await assertRejects(
+      () => roles(ctx, parse(["roles", "--pool", "P999"])),
+      ArgumentError,
+      "unknown pool",
+    );
+    await assertRejects(
+      () => roles(ctx, parse(["roles", "--acma", "nope"])),
+      ArgumentError,
+      "invalid acma address",
+    );
+  } finally {
+    Deno.removeSync(root, { recursive: true });
+  }
+});

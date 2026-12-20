@@ -21,5 +21,12 @@ export default function help(): string {
     "Commands:",
     "  status [--json]                         Show network/provider/cache inventory (read-only)",
     "  doctor [--json]                         Run active indexing health checks",
+    "  roles [--pool P000|--acma 0x...] [--from-block N] [--to-block N] [--max-blocks N] [--no-cache]",
+    "                                           Scan/inspect ACMA roles and update the ACMA cache",
+    "  holders <TOKEN> --mode supply|borrow [--pool P000] [--wrapped] [--limit N] [--page N]",
+    "                                           Run/inspect the one-shot holder index for a position",
+    "  events [--pool P000] [--token TOKEN] [--user 0x...] [--type NAME]... [--from-block N] [--to-block N]",
+    "         [--from ISO] [--to ISO] [--order asc|desc] [--limit N]",
+    "                                           Run a fixed-range event scan and report scan metadata",
   ].join("\n");
 }
