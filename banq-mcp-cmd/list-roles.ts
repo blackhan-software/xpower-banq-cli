@@ -14,14 +14,14 @@ import {
   role_name,
   sorted_roles,
   target_names,
-} from "../contract/acma/acma-state.ts";
+} from "../banq-idx/acma/acma-state.ts";
 import type {
   AcmaEvent,
   AcmaState,
   RoleState,
   TargetState,
-} from "../contract/acma/acma-types.ts";
-import type { RoleIndexSnapshot } from "../banq-mcp/mcp-roles-index.ts";
+} from "../banq-idx/acma/acma-types.ts";
+import type { RoleIndexSnapshot } from "../banq-idx/acma/roles-index.ts";
 
 /** Bound the response; governance is small, but logs are not. */
 const MAX_ROLES = 256;

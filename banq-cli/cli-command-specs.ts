@@ -135,6 +135,12 @@ export const COMMAND_SPECS: readonly CommandSpec[] = [
     summary: "Set or adjust cap limits",
     loader: () => import("../banq-cli-cmd/cap-limit.ts"),
   },
+  {
+    name: "holders",
+    aliases: ["hl"],
+    summary: "List position or wrapper holders",
+    loader: () => import("../banq-cli-cmd/holders.ts"),
+  },
 ];
 
 const BY_TOKEN = new Map<string, CommandSpec>();

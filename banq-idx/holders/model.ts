@@ -1,7 +1,12 @@
 import { ethers } from "ethers";
 
-import { is_zero_address } from "../function/validation.ts";
-import type { RawHolder } from "./mcp-routescan.ts";
+import { is_zero_address } from "../../function/validation.ts";
+import type { IndexFailure } from "../engine/error.ts";
+
+export type RawHolder = {
+  address: string;
+  quantity: bigint;
+};
 
 const TRANSFER_IFACE = new ethers.Interface([
   "event Transfer(address indexed from, address indexed to, uint256 value)",
@@ -18,11 +23,7 @@ export type HolderIndexPhase =
   | "stale"
   | "error";
 
-export type HolderIndexFailure = {
-  reason: string;
-  message: string;
-  at: string;
-};
+export type HolderIndexFailure = IndexFailure;
 
 export type HolderIndexSnapshot = {
   address: string;

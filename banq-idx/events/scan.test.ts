@@ -1,15 +1,15 @@
 import { assert, assertEquals } from "@std/assert";
 import { ethers } from "ethers";
 
-import { pool_abi } from "../abi/abis.ts";
+import { pool_abi } from "../../contract/abi/abis.ts";
 import { event_log, EventTestProvider } from "../../test/mcp/event-provider.ts";
 import { addr, POOL, TOKEN_A, USER } from "../../test/mcp/fixture.ts";
 import {
   decode_event_log,
   type DecodedEvent,
   topics_for,
-} from "./event-catalogue.ts";
-import { ChunkTuner, scan_events, type ScanPosition } from "./event-scan.ts";
+} from "../../contract/events/event-catalogue.ts";
+import { ChunkTuner, scan_events, type ScanPosition } from "./scan.ts";
 
 const IFACE = new ethers.Interface(pool_abi("v11c"));
 const TOPICS = topics_for(["pool.supply"], "pool", "v11c");

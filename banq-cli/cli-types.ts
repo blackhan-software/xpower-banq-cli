@@ -17,4 +17,5 @@ export type Command =
   | "apow-claim-batch"
   | "acma"
   | "track-position"
-  | "cap-limit";
+  | "cap-limit"
+  | "holders";

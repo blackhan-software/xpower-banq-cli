@@ -1,19 +1,19 @@
 import type { ethers } from "ethers";
 
-import type { RunVersion } from "../arg/types.ts";
-import type { Registry } from "../env/registry.ts";
-import { addressOf as x } from "../function/address.ts";
-import { events_from_cache, load_cache } from "../contract/acma/acma-cache.ts";
-import { fetch_logs, find_deploy_block } from "../contract/acma/acma-events.ts";
-import { reconstruct } from "../contract/acma/acma-state.ts";
-import type {
-  AcmaCacheData,
-  AcmaEvent,
-  AcmaState,
-} from "../contract/acma/acma-types.ts";
-import { error_message, error_reason } from "./mcp-errors.ts";
-import { log } from "./mcp-log.ts";
-import { scan_range } from "../contract/scan/log-scan.ts";
+import type { RunVersion } from "../../contract/version.ts";
+import type { Registry } from "../../env/registry.ts";
+import { addressOf as x } from "../../function/address.ts";
+import { events_from_cache, load_cache } from "./acma-cache.ts";
+import { find_deploy_block } from "./acma-events.ts";
+import { reconstruct } from "./acma-state.ts";
+import type { AcmaCacheData, AcmaEvent, AcmaState } from "./acma-types.ts";
+import {
+  describe_index_error,
+  type IndexErrorDescriber,
+  type IndexFailure,
+} from "../engine/error.ts";
+import { overlap_from } from "../engine/params.ts";
+import { scan_acma_logs } from "./scan.ts";
 
 /** Default background refresh interval for governance state. */
 export const DEFAULT_REFRESH_MS = 5 * 60_000;
@@ -23,16 +23,10 @@ export const DEFAULT_CHUNK_BLOCKS = 2_000;
 export const DEFAULT_PROVISIONAL_WINDOW = 20_000;
 /** Initial delay before retrying a failed ACMA deploy-block lookup. */
 export const DEFAULT_DEPLOY_RETRY_MS = 30_000;
-/** Re-fetch a small overlap to absorb shallow reorgs. */
-const REORG_OVERLAP = 12;
 
 export type RoleIndexStatus = "indexing" | "partial" | "ready" | "error";
 
-export type RoleIndexFailure = {
-  reason: string;
-  message: string;
-  at: string;
-};
+export type RoleIndexFailure = IndexFailure;
 
 export type RoleIndexSnapshot = {
   acma: string | null;
@@ -65,6 +59,7 @@ export type RoleIndexOptions = {
   deploy_retry_ms?: number;
   cache_loader?: CacheLoader;
   logger?: (message: string) => void;
+  describe_error?: IndexErrorDescriber;
 };
 
 type Step = {
@@ -92,6 +87,7 @@ export class RoleIndex {
   private readonly deploy_retry_ms: number;
   private readonly cache_loader: CacheLoader;
   private readonly logger: (message: string) => void;
+  private readonly describe_error: IndexErrorDescriber;
 
   private readonly events = new Map<string, AcmaEvent>();
   private readonly backfill_events = new Map<string, AcmaEvent>();
@@ -144,7 +140,8 @@ export class RoleIndex {
       options.deploy_retry_ms ?? DEFAULT_DEPLOY_RETRY_MS,
     );
     this.cache_loader = options.cache_loader ?? load_cache;
-    this.logger = options.logger ?? log;
+    this.logger = options.logger ?? (() => {});
+    this.describe_error = options.describe_error ?? describe_index_error;
   }
 
   /**
@@ -296,7 +293,9 @@ export class RoleIndex {
       if (data.fromBlock > data.toBlock) return null;
       return { data, events: events_from_cache(data) };
     } catch (e) {
-      this.logger(`acma cache ignored: ${error_message(e)}`);
+      this.logger(
+        `acma cache ignored: ${this.describe_error(e).message}`,
+      );
       return null;
     }
   }
@@ -324,9 +323,10 @@ export class RoleIndex {
       } catch (e) {
         if (!this.stopped) {
           const at = new Date().toISOString();
+          const info = this.describe_error(e);
           const failure: RoleIndexFailure = {
-            reason: error_reason(e),
-            message: error_message(e),
+            reason: info.reason,
+            message: info.message,
             at,
           };
           this.deploy_error = failure;
@@ -345,9 +345,7 @@ export class RoleIndex {
             updated_at: at,
           };
           this.logger(
-            `ACMA deploy block lookup failed: ${
-              error_message(e)
-            }; retrying in ${this.deploy_retry_delay_ms}ms`,
+            `ACMA deploy block lookup failed: ${failure.message}; retrying in ${this.deploy_retry_delay_ms}ms`,
           );
         }
         // Keep serving the provisional/cache snapshot; retry with backoff.
@@ -436,13 +434,10 @@ export class RoleIndex {
     this.head_block = head;
     const current = this.indexed_to;
     if (current !== null && head > current) {
-      const overlap_from = Math.max(
-        this.from_block ?? 0,
-        current - REORG_OVERLAP + 1,
-      );
+      const overlap = overlap_from(current, this.from_block ?? 0);
       const fresh: AcmaEvent[] = [];
       const completed = await this.step({
-        from: overlap_from,
+        from: overlap,
         to: head,
         on_chunk: (events) => {
           fresh.push(...events);
@@ -451,7 +446,7 @@ export class RoleIndex {
       if (!completed) return;
       if (this.stopped || this.paused) return;
       for (const [key, ev] of this.events) {
-        if (ev.block >= overlap_from) this.events.delete(key);
+        if (ev.block >= overlap) this.events.delete(key);
       }
       for (const ev of fresh) this.add_event(this.events, ev);
       this.indexed_to = head;
@@ -462,19 +457,13 @@ export class RoleIndex {
   private async step(step: Step): Promise<boolean> {
     if (this.acma_hex === null) return false;
     let chunk_blocks = this.chunk_blocks;
-    await scan_range<AcmaEvent>({
-      from: step.from,
-      to: step.to,
+    await scan_acma_logs({
+      provider: this.provider,
+      run: this.run,
+      acma_address: this.acma_hex,
+      from_block: step.from,
+      to_block: step.to,
       chunk_blocks,
-      fetch: (from, to) =>
-        fetch_logs(
-          this.provider,
-          this.run,
-          this.acma_hex!,
-          from,
-          to,
-          to - from + 1,
-        ),
       should_stop: () => this.stopped || this.paused,
       on_shrink: (next) => {
         this.logger(
@@ -528,8 +517,8 @@ export class RoleIndex {
   }
 
   private fail(e: unknown): void {
-    const message = error_message(e);
-    this.logger(`ACMA index error: ${message}`);
+    const info = this.describe_error(e);
+    this.logger(`ACMA index error: ${info.message}`);
     this.snapshot_value = {
       ...this.snapshot_value,
       status: this.snapshot_value.state === null
@@ -537,8 +526,8 @@ export class RoleIndex {
         : this.snapshot_value.status,
       stale: true,
       last_error: {
-        reason: error_reason(e),
-        message,
+        reason: info.reason,
+        message: info.message,
         at: new Date().toISOString(),
       },
     };

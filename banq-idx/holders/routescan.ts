@@ -1,6 +1,9 @@
 import { ethers } from "ethers";
 
-import { McpError } from "./mcp-errors.ts";
+import type { RawHolder } from "./model.ts";
+import { IndexError } from "../engine/error.ts";
+
+export type { RawHolder } from "./model.ts";
 
 /** Match `banq-app`'s three-minute holder-list freshness window. */
 export const DEFAULT_HOLDER_TTL_MS = 180_000;
@@ -15,11 +18,6 @@ export type RoutescanFetch = (
   input: string,
   init?: RequestInit,
 ) => Promise<Response>;
-
-export type RawHolder = {
-  address: string;
-  quantity: bigint;
-};
 
 export type HolderPage = {
   holders: RawHolder[];
@@ -51,10 +49,10 @@ type CacheEntry = {
 };
 
 class PageFailure extends Error {
-  readonly error: McpError;
+  readonly error: IndexError;
   readonly retryable: boolean;
 
-  constructor(error: McpError, retryable: boolean) {
+  constructor(error: IndexError, retryable: boolean) {
     super(error.message);
     this.error = error;
     this.retryable = retryable;
@@ -252,7 +250,7 @@ export class RoutescanHolderList {
       }
     }
     throw failure?.error ??
-      new McpError("explorer_unavailable", "Routescan request failed");
+      new IndexError("explorer_unavailable", "Routescan request failed");
   }
 
   private async read_page(
@@ -290,12 +288,12 @@ export class RoutescanHolderList {
     } catch (e) {
       if (is_abort(e)) {
         throw new PageFailure(
-          new McpError("timeout", "Routescan request timed out"),
+          new IndexError("timeout", "Routescan request timed out"),
           false,
         );
       }
       throw new PageFailure(
-        new McpError("explorer_unavailable", "Routescan request failed"),
+        new IndexError("explorer_unavailable", "Routescan request failed"),
         true,
       );
     } finally {
@@ -304,7 +302,7 @@ export class RoutescanHolderList {
 
     if (response.status === 429) {
       throw new PageFailure(
-        new McpError(
+        new IndexError(
           "explorer_rate_limited",
           "Routescan rate limited (HTTP 429)",
         ),
@@ -314,7 +312,7 @@ export class RoutescanHolderList {
     if (!response.ok) {
       const retryable = response.status >= 500;
       throw new PageFailure(
-        new McpError(
+        new IndexError(
           "explorer_unavailable",
           `Routescan HTTP ${response.status}`,
         ),
@@ -327,13 +325,16 @@ export class RoutescanHolderList {
       payload = JSON.parse(await response.text());
     } catch {
       throw new PageFailure(
-        new McpError("explorer_unavailable", "Routescan returned invalid JSON"),
+        new IndexError(
+          "explorer_unavailable",
+          "Routescan returned invalid JSON",
+        ),
         false,
       );
     }
     if (payload === null || typeof payload !== "object") {
       throw new PageFailure(
-        new McpError(
+        new IndexError(
           "explorer_unavailable",
           "Routescan returned malformed data",
         ),
@@ -345,14 +346,14 @@ export class RoutescanHolderList {
     const message = typeof data.message === "string" ? data.message : "";
     if (/rate limit|too many requests|rate-limit/i.test(message)) {
       throw new PageFailure(
-        new McpError("explorer_rate_limited", safe_message(message)),
+        new IndexError("explorer_rate_limited", safe_message(message)),
         false,
       );
     }
     if (status === "1") {
       if (!Array.isArray(data.result)) {
         throw new PageFailure(
-          new McpError(
+          new IndexError(
             "explorer_unavailable",
             "Routescan returned a malformed holder list",
           ),
@@ -369,7 +370,7 @@ export class RoutescanHolderList {
         return { holders: [], returned: 0, skipped: 0 };
       }
       throw new PageFailure(
-        new McpError(
+        new IndexError(
           "explorer_unavailable",
           `Routescan error: ${safe_message(message || "unknown error")}`,
         ),
@@ -377,7 +378,7 @@ export class RoutescanHolderList {
       );
     }
     throw new PageFailure(
-      new McpError(
+      new IndexError(
         "explorer_unavailable",
         "Routescan returned an unexpected status",
       ),

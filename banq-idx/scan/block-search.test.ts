@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects } from "@std/assert";
-import { blockSearch } from "../scan/block-search.ts";
+import { blockSearch } from "./block-search.ts";
 
 function mock_provider(
   code_at: Record<number, string>,

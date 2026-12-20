@@ -40,8 +40,9 @@
     "test:integration": "deno run -A cfg/generate.ts --network=testnet && deno test -A --env=.env/banq.testnet.env test/integration/ test/failure/",
     "test:cli": "deno run -A cfg/generate.ts --network=testnet && deno test -A --env=.env/banq.testnet.env banq-cli/",
     "test:cmd": "deno run -A cfg/generate.ts --network=testnet && deno test -A --env=.env/banq.testnet.env banq-cli-cmd/",
+    "test:idx": "deno run -A cfg/generate.ts --network=testnet && deno test -A --env=.env/banq.testnet.env banq-idx/",
     "test:mcp": "deno run -A cfg/generate.ts --network=testnet && deno test -A --env=.env/banq.testnet.env banq-mcp/ banq-mcp-cmd/ test/mcp cfg/ npm/",
-    "test": "npm run test:cli && npm run test:cmd && npm run test:mcp",
+    "test": "npm run test:cli && npm run test:cmd && npm run test:idx && npm run test:mcp",
     "lint": "deno lint"
   },
   "version": "1.1.3"

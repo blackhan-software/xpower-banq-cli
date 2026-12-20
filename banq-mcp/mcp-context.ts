@@ -5,12 +5,18 @@ import type { Network } from "../cfg/network.ts";
 import { discover, type Registry } from "../env/registry.ts";
 import { provider_ring } from "../function/provider.ts";
 import { with_timeout } from "../function/with-timeout.ts";
-import { McpError } from "./mcp-errors.ts";
-import { HolderIndex } from "./mcp-holders-index.ts";
-import { type EventContractManifest, EventSource } from "./mcp-events.ts";
+import { HolderIndex } from "../banq-idx/holders/holders-index.ts";
+import { type CacheLoader, RoleIndex } from "../banq-idx/acma/roles-index.ts";
+import { error_message, error_reason, McpError } from "./mcp-errors.ts";
+import {
+  type EventContractManifest,
+  EventSource,
+} from "../banq-idx/events/source.ts";
 import { log } from "./mcp-log.ts";
-import { type CacheLoader, RoleIndex } from "./mcp-roles-index.ts";
-import { type RoutescanFetch, RoutescanHolderList } from "./mcp-routescan.ts";
+import {
+  type RoutescanFetch,
+  RoutescanHolderList,
+} from "../banq-idx/holders/routescan.ts";
 
 /** Per-tool deadline. `list_roles` opts into a longer one. */
 export const DEFAULT_TIMEOUT_MS = 15_000;
@@ -109,6 +115,10 @@ export function context(options: ContextOptions): McpContext {
     fetch: options.routescan_fetch,
     now: options.routescan_now,
   });
+  const describe_error = (e: unknown) => ({
+    reason: error_reason(e),
+    message: error_message(e),
+  });
   const holders_index = new HolderIndex({
     provider: options.provider,
     chain_id: options.chain_id,
@@ -120,7 +130,8 @@ export function context(options: ContextOptions): McpContext {
     background_concurrency: options.holders_index_background_concurrency,
     warmup_ms: options.holders_index_warmup_ms,
     now: options.holders_index_now,
-    logger: options.holders_index_logger,
+    logger: options.holders_index_logger ?? log,
+    describe_error,
   });
 
   const events = new EventSource({
@@ -173,6 +184,8 @@ export function context(options: ContextOptions): McpContext {
     provisional_window: options.roles_provisional_window,
     deploy_retry_ms: options.roles_deploy_retry_ms,
     cache_loader: options.roles_cache_loader,
+    logger: log,
+    describe_error,
   });
   const destroy = () => {
     roles_index.stop();

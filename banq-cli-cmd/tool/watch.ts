@@ -2,7 +2,7 @@ import type { ethers } from "ethers";
 
 import { opt_watch } from "../../arg/opt-watch.ts";
 import { blockRange } from "../../function/block-range.ts";
-import { blockSearch } from "../../contract/scan/block-search.ts";
+import { blockSearch } from "../../banq-idx/scan/block-search.ts";
 import type { BanqArgs } from "../../banq-cli/cli-args.ts";
 import type { CommandResult } from "../types.ts";
 

@@ -1,14 +1,17 @@
 import { Decimal } from "decimal.js";
 import { ethers } from "ethers";
 
-import { read_wrapper_info } from "../contract/read/wrapper.ts";
-
 import { error_reason } from "../banq-mcp/mcp-errors.ts";
-import type { HolderIndexSnapshot } from "../banq-mcp/mcp-holders-index.ts";
-import type { HolderPage, RawHolder } from "../banq-mcp/mcp-routescan.ts";
+import {
+  resolve_holder_target as resolve_holder_target_shared,
+  type WrapperTarget,
+} from "../banq-idx/holders/target.ts";
+import type { HolderIndexSnapshot } from "../banq-idx/holders/holders-index.ts";
+import type { HolderPage } from "../banq-idx/holders/routescan.ts";
+import type { RawHolder } from "../banq-idx/holders/model.ts";
 import { map_limit } from "../function/map-limit.ts";
-import { amount_of, hex, sanitize } from "./tool/amounts.ts";
-import { pool_contract, position_contract } from "./tool/contracts.ts";
+import { amount_of, hex } from "./tool/amounts.ts";
+import { pool_contract } from "./tool/contracts.ts";
 import { resolve_pool, resolve_pool_token } from "./tool/pool.ts";
 import { decimals_of, symbol_of } from "./tool/token.ts";
 import { define_tool } from "./tool/define.ts";
@@ -33,16 +36,6 @@ export type GetHoldersArgs = {
   limit?: number;
   page?: number;
   source?: "auto" | "routescan" | "rpc";
-};
-
-type WrapperTarget = {
-  address: string;
-  asset: string;
-  symbol: string;
-  decimals: number;
-  total_supply: bigint;
-  total_assets: bigint;
-  contract: ethers.Contract;
 };
 
 type WrappedMeta = {
@@ -177,42 +170,6 @@ async function holders_source(
   }
 }
 
-async function resolve_wrapper(
-  pool: ethers.Contract,
-  token: bigint,
-  symbol: string,
-  position_address: string,
-): Promise<WrapperTarget> {
-  const result = await read_wrapper_info(pool, token);
-  if (!result.ok) {
-    if (result.reason === "no_wrapper") {
-      throw tool_error("not_found", "wrapper_missing", { symbol });
-    }
-    if (result.reason === "invalid_wrapper_address") {
-      throw tool_error("not_found", "wrapper_invalid_address", { symbol });
-    }
-    throw tool_error("not_found", "wrapper_unavailable", { symbol });
-  }
-  const { wrapper, contract } = result;
-  if (wrapper.asset.toLowerCase() !== position_address.toLowerCase()) {
-    throw tool_error("invalid_argument", "wrapper_asset_mismatch", {
-      wrapper: wrapper.address,
-      asset: wrapper.asset,
-      position: position_address,
-      symbol,
-    });
-  }
-  return {
-    address: wrapper.address,
-    asset: wrapper.asset,
-    symbol: sanitize(wrapper.symbol),
-    decimals: wrapper.decimals,
-    total_supply: wrapper.total_supply,
-    total_assets: wrapper.total_assets,
-    contract,
-  };
-}
-
 async function resolve_holder_target(
   ctx: McpContext,
   POOL: ethers.Contract,
@@ -222,13 +179,30 @@ async function resolve_holder_target(
   symbol: string,
   position_address: string,
 ): Promise<HolderTarget> {
-  if (wrapped) {
-    const wrapper = await resolve_wrapper(
-      POOL,
-      token,
-      symbol,
-      position_address,
-    );
+  const result = await resolve_holder_target_shared({
+    provider: ctx.provider,
+    run: ctx.run,
+    pool: POOL,
+    token,
+    wrapped,
+    symbol,
+    position_address,
+  });
+  if (!result.ok) {
+    const failure = result.failure;
+    if (failure.reason === "wrapper_asset_mismatch") {
+      throw tool_error("invalid_argument", "wrapper_asset_mismatch", {
+        wrapper: failure.wrapper,
+        asset: failure.asset,
+        position: failure.position,
+        symbol: failure.symbol,
+      });
+    }
+    throw tool_error("not_found", failure.reason, { symbol: failure.symbol });
+  }
+  const { target } = result;
+  if (target.wrapper !== null) {
+    const wrapper = target.wrapper;
     const total_supply = amount_of(wrapper.total_supply, wrapper.decimals);
     const meta: WrappedMeta = {
       address: wrapper.address,
@@ -246,12 +220,10 @@ async function resolve_holder_target(
       wrapper_meta: meta,
     };
   }
-  const P = position_contract(ctx, position_address);
-  const total_supply_raw = BigInt(await P.totalSupply() as bigint);
   return {
-    address: position_address,
-    total_supply: amount_of(total_supply_raw, token_decimals),
-    total_supply_raw,
+    address: target.address,
+    total_supply: amount_of(target.total_supply_raw, token_decimals),
+    total_supply_raw: target.total_supply_raw,
     wrapper: null,
     wrapper_meta: null,
   };

@@ -15,16 +15,9 @@ import { type CommandResult, DRY_RUN } from "./types.ts";
 
 import { pool_contract } from "../contract/read/contracts.ts";
 
-import {
-  events_from_cache,
-  load_cache,
-  save_cache,
-} from "../contract/acma/acma-cache.ts";
-import {
-  fetch_logs,
-  find_deploy_block,
-  MAX_BLOCKS_DEFAULT,
-} from "../contract/acma/acma-events.ts";
+import { load_cache, save_cache } from "../banq-idx/acma/acma-cache.ts";
+import { MAX_BLOCKS_DEFAULT } from "../banq-idx/acma/acma-events.ts";
+import { scan_acma_cached } from "../banq-idx/acma/cache.ts";
 import {
   acma_delays,
   acma_hierarchy,
@@ -35,13 +28,13 @@ import {
   acma_targets,
   type AcmaLogOptions,
 } from "./tool/acma-show.ts";
-import { reconstruct } from "../contract/acma/acma-state.ts";
+import { reconstruct } from "../banq-idx/acma/acma-state.ts";
 import {
   ACMA_SUBCMDS,
   type AcmaEvent,
   type AcmaState,
   type AcmaSubcommand,
-} from "../contract/acma/acma-types.ts";
+} from "../banq-idx/acma/acma-types.ts";
 import type { RunVersion } from "../arg/types.ts";
 import { list_options } from "./tool/completions.ts";
 
@@ -176,92 +169,31 @@ function parse_sub(args: BanqArgs): AcmaSubcommand {
   return "show";
 }
 
-interface ScanParams {
-  provider: import("ethers").Provider;
-  acma_hex: string;
-  chain_id: number;
-  to_block: number;
-  max_blocks: number;
-  no_cache: boolean;
-  from_block_arg: number | undefined;
-  on_block: ((cursor: number, from: number, to: number) => void) | undefined;
-  run: RunVersion;
-}
-
-async function scan_events(sps: ScanParams): Promise<AcmaEvent[]> {
-  const { provider, acma_hex, chain_id, to_block, max_blocks, on_block, run } =
-    sps;
-  const { no_cache, from_block_arg } = sps;
-  if (no_cache) {
-    const from = from_block_arg ??
-      await find_deploy_block(provider, acma_hex);
-    return fetch_logs(
-      provider,
-      run,
-      acma_hex,
-      from,
-      to_block,
-      max_blocks,
-      on_block,
-      undefined,
-    );
-  }
-  const cache = load_cache(chain_id, acma_hex);
-  if (cache) {
-    const from = from_block_arg ?? cache.fromBlock;
-    if (from >= cache.fromBlock && to_block <= cache.toBlock) {
-      // cache fully covers the requested range — no fetch needed
-      return events_from_cache(cache).filter(
-        (e) => e.block >= from && e.block <= to_block,
-      );
-    }
-    if (from >= cache.fromBlock) {
-      // cache covers the start — incremental fetch beyond cache.toBlock
-      const all_cached = events_from_cache(cache);
-      const on_batch = (new_events: AcmaEvent[], scanned_to: number) => {
-        if (new_events.length > 0) {
-          save_cache(chain_id, acma_hex, cache.fromBlock, scanned_to, [
-            ...all_cached,
-            ...new_events,
-          ]);
-        }
-      };
-      const new_events = await fetch_logs(
-        provider,
-        run,
-        acma_hex,
-        cache.toBlock + 1,
-        to_block,
-        max_blocks,
-        on_block,
-        on_batch,
-      );
-      all_cached.push(...new_events);
-      if (new_events.length > 0) {
-        save_cache(chain_id, acma_hex, cache.fromBlock, to_block, all_cached);
-      }
-      return all_cached.filter((e) => e.block >= from);
-    }
-    // from < cache.fromBlock — need earlier blocks, full rescan
-  }
-  // no usable cache — full scan with progressive saving
-  const from = from_block_arg ??
-    await find_deploy_block(provider, acma_hex);
-  const on_batch = (events: AcmaEvent[], scanned_to: number) => {
-    save_cache(chain_id, acma_hex, from, scanned_to, events);
-  };
-  const events = await fetch_logs(
-    provider,
-    run,
-    acma_hex,
-    from,
-    to_block,
-    max_blocks,
-    on_block,
-    on_batch,
-  );
-  save_cache(chain_id, acma_hex, from, to_block, events);
-  return events;
+async function scan_events(
+  sps: {
+    provider: import("ethers").Provider;
+    acma_hex: string;
+    chain_id: number;
+    to_block: number;
+    max_blocks: number;
+    no_cache: boolean;
+    from_block_arg: number | undefined;
+    on_block: ((cursor: number, from: number, to: number) => void) | undefined;
+    run: RunVersion;
+  },
+): Promise<AcmaEvent[]> {
+  return await scan_acma_cached({
+    provider: sps.provider,
+    chain_id: sps.chain_id,
+    run: sps.run,
+    acma_address: sps.acma_hex,
+    to_block: sps.to_block,
+    max_blocks: sps.max_blocks,
+    no_cache: sps.no_cache,
+    from_block: sps.from_block_arg,
+    store: { load: load_cache, save: save_cache },
+    on_block: sps.on_block,
+  });
 }
 
 function format_output(

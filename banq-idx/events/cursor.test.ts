@@ -1,7 +1,7 @@
 import { assertEquals, assertThrows } from "@std/assert";
 
-import { decode_cursor, encode_cursor } from "./mcp-event-cursor.ts";
-import { McpError } from "./mcp-errors.ts";
+import { decode_cursor, encode_cursor } from "./cursor.ts";
+import { IndexError } from "../engine/error.ts";
 
 function payload() {
   return {
@@ -30,12 +30,12 @@ Deno.test("event cursor: round trips and binds the chain", () => {
 
 Deno.test("event cursor: rejects another chain and tampering", () => {
   const token = encode_cursor(payload());
-  assertThrows(() => decode_cursor(token, 43114), McpError, "chain");
+  assertThrows(() => decode_cursor(token, 43114), IndexError, "chain");
   const parts = token.split(".");
   parts[2] = "0000000000000000";
   assertThrows(
     () => decode_cursor(parts.join("."), 43113),
-    McpError,
+    IndexError,
     "checksum",
   );
 });
@@ -45,8 +45,8 @@ Deno.test("event cursor: rejects malformed positions", () => {
   bad.position.block = 101;
   assertThrows(
     () => decode_cursor(encode_cursor(bad), 43113),
-    McpError,
+    IndexError,
     "outside",
   );
-  assertThrows(() => decode_cursor("nope", 43113), McpError, "format");
+  assertThrows(() => decode_cursor("nope", 43113), IndexError, "format");
 });

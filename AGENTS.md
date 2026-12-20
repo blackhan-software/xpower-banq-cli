@@ -52,9 +52,10 @@ Static addresses flatten to `{PREFIX}_ADDRESS_{RUN}` (`CAPS_ADDRESS_{run}`, `P{i
 |---|---|
 | `banq-cli/` | CLI entry point (`cli-main.ts`), command router (`cli-router.ts`), arg parsing |
 | `banq-cli-cmd/` | CLI command impls, each with co-located `.test.ts`, plus CLI-only helpers in `tool/` (formatting, plotting, write helpers) |
-| `banq-mcp/` | Separate `banq-mcp` binary: entry (`mcp-main.ts`), args (`mcp-args.ts`), help (`mcp-help.ts`), server/context, holders/roles indexes |
+| `banq-idx/` | Sole shared, signer-free indexing layer: scan primitives (`scan/`), event source/cursor/scan/tuner (`events/`), ACMA events/state/cache/role index (`acma/`), holder log index/model/target/Routescan client (`holders/`), engine primitives (`engine/`); no CLI/MCP/wallet imports, no stdout writes |
+| `banq-mcp/` | Separate `banq-mcp` binary: entry (`mcp-main.ts`), args (`mcp-args.ts`), help (`mcp-help.ts`), server/context wiring, MCP error and logging adapters |
 | `banq-mcp-cmd/` | MCP tool impls, one file per tool named in kebab-case after the tool (e.g. `get-holders.ts`), shared helpers in `tool/`, model-facing text in `prompts/` (`summary.ts`, `errors.ts`), shared types in `types.ts`, registration in `index.ts` |
-| `contract/` | Shared signer-free protocol core: `abi/` (versioned ABIs), `read/` (contract factories/version shims, positions, wrappers, market, oracle, PoW, pure rate math), `events/`, `scan/`, `acma/`, `version.ts`, `revert-reason.ts` |
+| `contract/` | Shared signer-free protocol core: `abi/` (versioned ABIs), `read/` (contract factories/version shims, positions, wrappers, market, oracle, PoW, pure rate math), `events/event-catalogue.ts`, `version.ts`, `revert-reason.ts` |
 | `banq-cli-cmd/tool/` | CLI-only protocol helpers (formatting, plotting, write/PoW tx helpers) |
 | `arg/` | Modular positional arg and option parsers |
 | `cfg/` | Config tooling: `types.ts`, `load.ts`, `flatten.ts`, `generate.ts` |
@@ -68,7 +69,7 @@ Static addresses flatten to `{PREFIX}_ADDRESS_{RUN}` (`CAPS_ADDRESS_{run}`, `P{i
 | `constant/` | `UNIT_BIG` (10^18 bigint), `UNIT_DEC` (Decimal) |
 | `npm/` | `postinstall.sh` (shell completion + Ledger fix) and `postinstall.py` |
 
-`banq-cli*` and `banq-mcp*` both import the shared `contract/` and `function/` layers one-way; neither imports the other's cmd layer. `contract/` is signer-free and must not import `banq-cli*`, `banq-mcp*`, or `wallet/`; `function/` must not import `contract/`. `test/mcp/boundary.test.ts` enforces these edges.
+`banq-cli*` and `banq-mcp*` both import the shared `banq-idx/`, `contract/`, and `function/` layers one-way; neither imports the other's layer. `banq-idx/` builds on `contract/`, `function/`, and `env/`. `banq-idx/` is the sole home for indexing and indexing-related scans (event source/cursor/scanning, holder/ACMA indexes, log and deploy-block scans, Routescan client). `contract/` is signer-free protocol core and must not import `banq-idx/`, `banq-cli*`, `banq-mcp*`, or `wallet/`; `function/` must not import `contract/` or `banq-idx/`; `banq-idx/` must not import `banq-cli*`, `banq-mcp*`, or `wallet/`. `test/mcp/boundary.test.ts` enforces these edges.
 
 ## MCP server (`banq-mcp`)
 
@@ -138,7 +139,11 @@ the agent's toolbelt, never its signer.
   `partial`. Version renames: v11a `parameterOf`/`refreshed`/`pols*` vs
   v11b/v11c `paramOf`/`fresh`+`stale`/`pol*`.
 - **Historical events.** `get_events` is a demand-driven RPC log scanner with no
-  background history worker; `list_event_types` is its static catalogue. With
+  background history worker; `list_event_types` is its static catalogue. The
+  `EventSource`, cursor, event scanning, and `RoutescanHolderList` all live in
+  `banq-idx/` (`events/`, `holders/routescan.ts`); MCP retains only context
+  wiring, error mapping, and tool rendering. `contract/events/event-catalogue.ts`
+  remains the shared protocol event schema. With
   no lower bound it scans the seven days before the anchored upper block,
   newest first; each page is bounded by `max_blocks` and `deadline_ms`, and a
   page with `next_cursor` is incomplete even when empty. Amounts are decoded

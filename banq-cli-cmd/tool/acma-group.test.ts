@@ -1,5 +1,5 @@
 import { assertEquals } from "@std/assert";
-import type { RoleState } from "../../contract/acma/acma-types.ts";
+import type { RoleState } from "../../banq-idx/acma/acma-types.ts";
 import {
   format_ranges,
   group_roles,

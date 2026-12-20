@@ -2,7 +2,7 @@ import {
   type AcmaEvent,
   type AcmaState,
   ADMIN_ROLE,
-} from "../../contract/acma/acma-types.ts";
+} from "../../banq-idx/acma/acma-types.ts";
 import {
   all_addresses,
   count_by_tier,
@@ -10,7 +10,7 @@ import {
   roles_of,
   sorted_roles,
   target_names,
-} from "../../contract/acma/acma-state.ts";
+} from "../../banq-idx/acma/acma-state.ts";
 import { prefix_by } from "../../env/find-by.ts";
 import {
   commas,

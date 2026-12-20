@@ -1,6 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { ethers } from "ethers";
-import { acma_abi } from "../abi/abis.ts";
+import { acma_abi } from "../../contract/abi/abis.ts";
 import { decode_log } from "./acma-events.ts";
 
 const IFACE = new ethers.Interface(acma_abi("v11b"));

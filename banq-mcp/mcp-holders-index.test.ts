@@ -2,7 +2,8 @@ import { assert, assertEquals } from "@std/assert";
 import type { ethers } from "ethers";
 
 import { context } from "./mcp-context.ts";
-import { discover_holder_targets, HolderIndex } from "./mcp-holders-index.ts";
+import { HolderIndex } from "../banq-idx/holders/holders-index.ts";
+import { discover_holder_targets } from "../banq-idx/holders/discover.ts";
 import {
   addr,
   B_POS_A,

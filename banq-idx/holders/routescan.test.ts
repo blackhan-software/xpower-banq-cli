@@ -1,22 +1,22 @@
 // deno-lint-ignore-file require-await
 import { assertEquals, assertRejects } from "@std/assert";
 
-import { McpError } from "./mcp-errors.ts";
-import { RoutescanHolderList } from "./mcp-routescan.ts";
+import { IndexError } from "../engine/error.ts";
+import { RoutescanHolderList } from "./routescan.ts";
 import {
   addr,
   B_POS_A,
   CHAIN_ID,
   S_POS_A,
   WRAPPER_A,
-} from "../test/mcp/fixture.ts";
-import { holder_response, holder_row } from "../test/mcp/holder-fixtures.ts";
+} from "../../test/mcp/fixture.ts";
+import { holder_response, holder_row } from "../../test/mcp/holder-fixtures.ts";
 
 const NOW = Date.UTC(2026, 0, 1, 0, 0, 10);
 
 const HOLDER_A = addr(0x3001n);
 
-Deno.test("mcp routescan: caches for 3 minutes and refreshes with a new minute code", async () => {
+Deno.test("routescan: caches for 3 minutes and refreshes with a new minute code", async () => {
   let now = Date.UTC(2026, 0, 1, 0, 0, 10);
   const urls: string[] = [];
   let calls = 0;
@@ -61,7 +61,7 @@ Deno.test("mcp routescan: caches for 3 minutes and refreshes with a new minute c
   assertEquals(new URL(urls[1]).searchParams.get("code"), "2026-01-01T00:03");
 });
 
-Deno.test("mcp routescan: coalesces concurrent requests", async () => {
+Deno.test("routescan: coalesces concurrent requests", async () => {
   let calls = 0;
   let release = () => {};
   const gate = new Promise<void>((resolve) => {
@@ -88,7 +88,7 @@ Deno.test("mcp routescan: coalesces concurrent requests", async () => {
   assertEquals(b.holders.length, 1);
 });
 
-Deno.test("mcp routescan: 429 maps to rate limited, is not retried or cached", async () => {
+Deno.test("routescan: 429 maps to rate limited, is not retried or cached", async () => {
   let calls = 0;
   const client = new RoutescanHolderList({
     network: "testnet",
@@ -103,17 +103,17 @@ Deno.test("mcp routescan: 429 maps to rate limited, is not retried or cached", a
   });
   const error = await assertRejects(
     () => client.list(addr(S_POS_A), 1, 10),
-    McpError,
+    IndexError,
     "rate limited",
   );
-  assertEquals((error as McpError).reason, "explorer_rate_limited");
+  assertEquals((error as IndexError).reason, "explorer_rate_limited");
   assertEquals(calls, 1);
   const ok = await client.list(addr(S_POS_A), 1, 10);
   assertEquals(ok.cached, false);
   assertEquals(calls, 2);
 });
 
-Deno.test("mcp routescan: retries a transient 5xx once", async () => {
+Deno.test("routescan: retries a transient 5xx once", async () => {
   let calls = 0;
   const client = new RoutescanHolderList({
     network: "testnet",
@@ -132,7 +132,7 @@ Deno.test("mcp routescan: retries a transient 5xx once", async () => {
   assertEquals(page.cached, false);
 });
 
-Deno.test("mcp routescan: cache is bounded and clear invalidates it", async () => {
+Deno.test("routescan: cache is bounded and clear invalidates it", async () => {
   let calls = 0;
   const client = new RoutescanHolderList({
     network: "testnet",

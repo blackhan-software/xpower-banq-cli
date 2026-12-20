@@ -95,6 +95,7 @@ Deno.test("shared boundary: contract/ is signer-free and CLI/MCP-independent", a
           "banq-cli/",
           "banq-mcp-cmd/",
           "banq-mcp/",
+          "banq-idx/",
           "wallet/",
           "function/json.ts",
         ]
@@ -117,6 +118,94 @@ Deno.test("shared boundary: function/ does not depend on contract/", async () =>
           !specifier.includes("/contract/"),
         `${path} imports contract layer: ${specifier}`,
       );
+      assert(
+        !specifier.includes("../banq-idx/") &&
+          !specifier.includes("/banq-idx/"),
+        `${path} imports index layer: ${specifier}`,
+      );
+    }
+  }
+});
+
+Deno.test("shared boundary: indexing implementations live under banq-idx", async () => {
+  const mcpGraph = await graph("banq-mcp/mcp-main.ts");
+  for (
+    const required of [
+      "/banq-idx/events/source.ts",
+      "/banq-idx/events/cursor.ts",
+      "/banq-idx/events/scan.ts",
+      "/banq-idx/holders/routescan.ts",
+      "/banq-idx/acma/roles-index.ts",
+      "/banq-idx/holders/holders-index.ts",
+    ]
+  ) {
+    assert(
+      mcpGraph.some((specifier) => specifier.endsWith(required)),
+      `indexing module missing from MCP graph: ${required}`,
+    );
+  }
+  for (
+    const dir of [
+      "banq-cli",
+      "banq-cli-cmd",
+      "banq-mcp",
+      "banq-mcp-cmd",
+      "contract",
+    ]
+  ) {
+    for (const path of await ts_files(dir)) {
+      const source = await Deno.readTextFile(path);
+      for (const specifier of import_specifiers(source)) {
+        for (
+          const legacy of [
+            "mcp-events.ts",
+            "mcp-event-cursor.ts",
+            "mcp-routescan.ts",
+            "/contract/scan/",
+            "/contract/events/event-scan",
+            "/contract/acma/",
+          ]
+        ) {
+          assert(
+            !specifier.endsWith(legacy) && !specifier.includes(legacy),
+            `${path} imports legacy indexing path: ${specifier}`,
+          );
+        }
+      }
+      assert(
+        !/\bclass\s+(?:EventSource|RoutescanHolderList|HolderIndex|RoleIndex|ChunkTuner)\b/
+          .test(source),
+        `${path} defines an indexing implementation outside banq-idx`,
+      );
+    }
+  }
+});
+
+Deno.test("shared boundary: banq-idx/ is signer-free and CLI/MCP-independent", async () => {
+  for (const path of await ts_files("banq-idx")) {
+    const source = await Deno.readTextFile(path);
+    assert(
+      !/\bconsole\.log\s*\(/.test(source),
+      `${path} writes to stdout`,
+    );
+    for (const specifier of import_specifiers(source)) {
+      for (
+        const forbidden of [
+          "banq-cli-cmd/",
+          "banq-cli/",
+          "banq-mcp-cmd/",
+          "banq-mcp/",
+          "wallet/",
+          "function/json.ts",
+          "etc/cli-spinner.ts",
+          "@modelcontextprotocol",
+        ]
+      ) {
+        assert(
+          !specifier.includes(forbidden),
+          `${path} imports forbidden surface: ${specifier}`,
+        );
+      }
     }
   }
 });

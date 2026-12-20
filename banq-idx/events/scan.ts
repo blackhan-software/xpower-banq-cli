@@ -6,7 +6,7 @@ import type {
   DecodedEvent,
   EventDecodeOutcome,
   EventFamily,
-} from "./event-catalogue.ts";
+} from "../../contract/events/event-catalogue.ts";
 import { shrink_chunk } from "../scan/log-scan.ts";
 import { ChunkTuner } from "./chunk-tuner.ts";
 export { ChunkTuner, type ChunkTunerOptions } from "./chunk-tuner.ts";

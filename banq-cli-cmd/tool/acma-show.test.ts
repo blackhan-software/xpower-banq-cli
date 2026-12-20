@@ -1,6 +1,6 @@
 import { assertEquals } from "@std/assert";
-import type { AcmaEvent } from "../../contract/acma/acma-types.ts";
-import { reconstruct } from "../../contract/acma/acma-state.ts";
+import type { AcmaEvent } from "../../banq-idx/acma/acma-types.ts";
+import { reconstruct } from "../../banq-idx/acma/acma-state.ts";
 import {
   acma_delays,
   acma_hierarchy,

@@ -65,6 +65,7 @@ const CLI_OPTIONS = {
     "timeout": undefined as number | undefined,
     "tx": false,
     "watch": undefined as string | undefined,
+    "wrapped": false,
   },
   boolean: [
     "addresses",
@@ -87,6 +88,7 @@ const CLI_OPTIONS = {
     "testnet",
     "timestamps",
     "tx",
+    "wrapped",
   ],
   string: [
     "acma",

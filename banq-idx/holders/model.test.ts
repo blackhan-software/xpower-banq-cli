@@ -6,7 +6,7 @@ import {
   sorted_holders,
   sum_holdings,
   type TransferEvent,
-} from "./mcp-holders-model.ts";
+} from "./model.ts";
 
 Deno.test("holders model: empty snapshot starts indexing/partial", () => {
   const snapshot = empty_snapshot("0xabc", "idle");

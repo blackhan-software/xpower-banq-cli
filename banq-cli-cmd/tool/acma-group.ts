@@ -1,5 +1,5 @@
-import type { RoleState, RoleTier } from "../../contract/acma/acma-types.ts";
-import { role_name } from "../../contract/acma/acma-state.ts";
+import type { RoleState, RoleTier } from "../../banq-idx/acma/acma-types.ts";
+import { role_name } from "../../banq-idx/acma/acma-state.ts";
 
 /**
  * Parsed trailing `_P<digits>` pool suffix of a role name.

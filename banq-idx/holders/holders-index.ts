@@ -1,19 +1,19 @@
 import { ethers } from "ethers";
 
-import { addressOf as x } from "../function/address.ts";
-import { is_zero_address } from "../function/validation.ts";
-import { with_timeout } from "../function/with-timeout.ts";
-import { pool_contract } from "../contract/read/contracts.ts";
-import { read_wrapper_ref } from "../contract/read/wrapper.ts";
-import { blockSearch } from "../contract/scan/block-search.ts";
-import type { McpContext } from "./mcp-context.ts";
-import { error_message, error_reason, McpError } from "./mcp-errors.ts";
-import { log } from "./mcp-log.ts";
-import { scan_range } from "../contract/scan/log-scan.ts";
-import type {
-  HolderIndexSnapshot,
-  TransferEvent,
-} from "./mcp-holders-model.ts";
+import { blockSearch } from "../scan/block-search.ts";
+import { scan_range } from "../scan/log-scan.ts";
+import { with_deadline } from "../engine/deadline.ts";
+import {
+  describe_index_error,
+  IndexError,
+  type IndexErrorDescriber,
+} from "../engine/error.ts";
+import {
+  DEFAULT_INDEX_CHUNK_BLOCKS,
+  DEFAULT_REORG_OVERLAP,
+  overlap_from,
+} from "../engine/params.ts";
+import type { HolderIndexSnapshot, TransferEvent } from "./model.ts";
 import {
   apply_event,
   decode_transfer,
@@ -21,14 +21,14 @@ import {
   sorted_holders,
   sum_holdings,
   TRANSFER_TOPIC,
-} from "./mcp-holders-model.ts";
+} from "./model.ts";
 
 /** Match the explorer cache freshness window for fallback refreshes. */
 export const DEFAULT_HOLDER_INDEX_REFRESH_MS = 180_000;
 /** Default number of blocks scanned per `eth_getLogs` request. */
-export const DEFAULT_HOLDER_INDEX_CHUNK_BLOCKS = 2_000;
+export const DEFAULT_HOLDER_INDEX_CHUNK_BLOCKS = DEFAULT_INDEX_CHUNK_BLOCKS;
 /** Re-fetch a small overlap to absorb shallow reorgs. */
-export const HOLDER_INDEX_REORG_OVERLAP = 12;
+export const HOLDER_INDEX_REORG_OVERLAP = DEFAULT_REORG_OVERLAP;
 /** Stop refreshing targets that have not been requested recently. */
 export const DEFAULT_HOLDER_INDEX_IDLE_MS = 30 * 60_000;
 /** Bound the in-memory per-target index table. */
@@ -47,10 +47,10 @@ export type {
   HolderIndexFailure,
   HolderIndexSnapshot,
   HolderIndexStatus,
-} from "./mcp-holders-model.ts";
+} from "./model.ts";
 
 export type HolderIndexOptions = {
-  provider: ethers.AbstractProvider;
+  provider: ethers.Provider;
   chain_id: number;
   refresh_ms?: number;
   chunk_blocks?: number;
@@ -61,6 +61,7 @@ export type HolderIndexOptions = {
   warmup_ms?: number;
   now?: () => number;
   logger?: (message: string) => void;
+  describe_error?: IndexErrorDescriber;
 };
 
 type TargetState = {
@@ -96,7 +97,7 @@ type TargetState = {
  * as a ready holder list.
  */
 export class HolderIndex {
-  readonly #provider: ethers.AbstractProvider;
+  readonly #provider: ethers.Provider;
   readonly #chain_id: number;
   readonly #refresh_ms: number;
   readonly #default_chunk_blocks: number;
@@ -107,6 +108,7 @@ export class HolderIndex {
   readonly #warmup_ms: number;
   readonly #now: () => number;
   readonly #logger: (message: string) => void;
+  readonly #describe_error: IndexErrorDescriber;
   readonly #states = new Map<string, TargetState>();
   readonly #queue: TargetState[] = [];
   #active = 0;
@@ -138,7 +140,8 @@ export class HolderIndex {
       options.warmup_ms ?? DEFAULT_HOLDER_INDEX_WARMUP_MS,
     );
     this.#now = options.now ?? (() => Date.now());
-    this.#logger = options.logger ?? log;
+    this.#logger = options.logger ?? (() => {});
+    this.#describe_error = options.describe_error ?? describe_index_error;
   }
 
   /** @returns the current clock used for snapshot ages (ms). */
@@ -168,14 +171,14 @@ export class HolderIndex {
           this.#logger(
             `holder index (chain ${this.#chain_id}) prewarm target ${
               String(address)
-            } ignored: ${error_message(e)}`,
+            } ignored: ${this.#describe_error(e).message}`,
           );
         }
       }
     }).catch((e) => {
       this.#logger(
         `holder index (chain ${this.#chain_id}) prewarm discovery failed: ${
-          error_message(e)
+          this.#describe_error(e).message
         }`,
       );
     });
@@ -436,7 +439,7 @@ export class HolderIndex {
         if (!state.stopped && !this.#stopped) {
           this.#logger(
             `holder index (chain ${this.#chain_id}) ${state.address} worker error: ${
-              error_message(e)
+              this.#describe_error(e).message
             }`,
           );
         }
@@ -571,7 +574,7 @@ export class HolderIndex {
         holders: null,
         last_error: null,
       });
-      const cutoff = head - HOLDER_INDEX_REORG_OVERLAP + 1;
+      const cutoff = overlap_from(head, 0);
       await this.scan_range(state, start, head, (events, end) => {
         for (const event of events) {
           apply_event(state.balances, event, 1n);
@@ -585,7 +588,7 @@ export class HolderIndex {
       state.stopped || this.#stopped || this.paused_for(state)
     ) return;
     if ((state.cursor ?? deploy) <= head && Date.now() >= deadline) {
-      throw new McpError(
+      throw new IndexError(
         "timeout",
         `${
           warmup_message(state.address, this.#warmup_ms, "scanning blocks")
@@ -641,17 +644,14 @@ export class HolderIndex {
       await this.bootstrap(state, head);
       return;
     }
-    const overlap_from = Math.max(
-      deploy,
-      (current ?? deploy) - HOLDER_INDEX_REORG_OVERLAP + 1,
-    );
+    const overlap = overlap_from(current ?? deploy, deploy);
     const balances = new Map(state.balances);
     for (const event of state.recent.values()) {
       apply_event(balances, event, -1n);
     }
-    const cutoff = head - HOLDER_INDEX_REORG_OVERLAP + 1;
+    const cutoff = overlap_from(head, 0);
     const recent = new Map<string, TransferEvent>();
-    await this.scan_range(state, overlap_from, head, (events) => {
+    await this.scan_range(state, overlap, head, (events) => {
       for (const event of events) {
         apply_event(balances, event, 1n);
         if (event.block >= cutoff) recent.set(event.key, event);
@@ -707,7 +707,7 @@ export class HolderIndex {
   }
 
   private retain_recent(state: TargetState, head: number): void {
-    const cutoff = head - HOLDER_INDEX_REORG_OVERLAP + 1;
+    const cutoff = overlap_from(head, 0);
     for (const [key, event] of state.recent) {
       if (event.block < cutoff) state.recent.delete(key);
     }
@@ -844,10 +844,10 @@ export class HolderIndex {
   }
 
   private fail(state: TargetState, error: unknown): void {
-    const message = error_message(error);
+    const info = this.#describe_error(error);
     const at = new Date(this.#now()).toISOString();
     this.#logger(
-      `holder index (chain ${this.#chain_id}) ${state.address} error: ${message}`,
+      `holder index (chain ${this.#chain_id}) ${state.address} error: ${info.message}`,
     );
     state.snapshot = {
       ...state.snapshot,
@@ -857,8 +857,8 @@ export class HolderIndex {
       partial: true,
       updated_at: at,
       last_error: {
-        reason: error_reason(error),
-        message,
+        reason: info.reason,
+        message: info.message,
         at,
       },
     };
@@ -871,78 +871,4 @@ function warmup_message(
   activity: string,
 ): string {
   return `holder index warm-up exceeded ${warmup_ms}ms while ${activity} for ${address}`;
-}
-
-function with_deadline<T>(
-  promise: Promise<T>,
-  deadline: number,
-  message: string,
-): Promise<T> {
-  const remaining = deadline - Date.now();
-  if (remaining <= 0) {
-    return Promise.reject(new McpError("timeout", message));
-  }
-  return with_timeout(
-    promise,
-    Math.max(1, remaining),
-    () => new McpError("timeout", message),
-  );
-}
-
-function add_target(
-  targets: Set<string>,
-  raw: unknown,
-): void {
-  if (typeof raw !== "string" || !/^0x[0-9a-fA-F]{40}$/.test(raw)) return;
-  try {
-    const address = ethers.getAddress(raw);
-    if (!is_zero_address(address)) targets.add(address);
-  } catch {
-    // Ignore malformed addresses discovered from faulty RPC replies.
-  }
-}
-
-/**
- * Enumerate all supply/borrow position and wrapper contracts for configured
- * pools; used for background prewarm.
- */
-export async function discover_holder_targets(
-  ctx: McpContext,
-): Promise<string[]> {
-  const reg = await ctx.registry();
-  const targets = new Set<string>();
-  const pools = [...reg.pools.entries()].sort(([a], [b]) => a.localeCompare(b));
-  for (const [, pool_address] of pools) {
-    const POOL = pool_contract(ctx.provider, ctx.run, pool_address);
-    let token_addresses: string[];
-    try {
-      token_addresses = await POOL.tokens() as string[];
-    } catch {
-      continue;
-    }
-    for (const raw_token of token_addresses) {
-      let token: bigint;
-      try {
-        token = BigInt(raw_token);
-      } catch {
-        continue;
-      }
-      const token_address = x(token);
-      const results = await Promise.allSettled([
-        POOL.supplyOf(token_address) as Promise<string>,
-        POOL.borrowOf(token_address) as Promise<string>,
-        read_wrapper_ref(POOL, token),
-      ]);
-      if (results[0].status === "fulfilled") {
-        add_target(targets, results[0].value);
-      }
-      if (results[1].status === "fulfilled") {
-        add_target(targets, results[1].value);
-      }
-      if (results[2].status === "fulfilled" && results[2].value.ok) {
-        add_target(targets, results[2].value.ref.address);
-      }
-    }
-  }
-  return [...targets];
 }

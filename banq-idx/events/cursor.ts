@@ -1,13 +1,13 @@
 import { ethers } from "ethers";
 
-import type { RunVersion } from "../arg/types.ts";
+import type { RunVersion } from "../../arg/types.ts";
 import {
   EVENT_TYPES,
   is_event_type,
-} from "../contract/events/event-catalogue.ts";
-import { RUN_VERSIONS } from "../contract/version.ts";
-import { ADDRESS_RX, POOL_NAME_RX } from "../function/validation.ts";
-import { McpError } from "./mcp-errors.ts";
+} from "../../contract/events/event-catalogue.ts";
+import { RUN_VERSIONS } from "../../contract/version.ts";
+import { ADDRESS_RX, POOL_NAME_RX } from "../../function/validation.ts";
+import { IndexError } from "../engine/error.ts";
 
 export const CURSOR_VERSION = 1;
 export const MAX_CURSOR_CHARS = 4_096;
@@ -73,7 +73,7 @@ export function encode_cursor(payload: EventCursorPayload): string {
   const body = encode_bytes(new TextEncoder().encode(json));
   const token = `e1.${body}.${checksum(json)}`;
   if (token.length > MAX_CURSOR_CHARS) {
-    throw new McpError(
+    throw new IndexError(
       "invalid_argument",
       "event cursor exceeds the size limit; narrow the query",
     );
@@ -157,8 +157,8 @@ function validate_query(value: unknown): NormalizedEventQuery {
   };
 }
 
-function cursor_error(message: string): McpError {
-  return new McpError("invalid_cursor", message);
+function cursor_error(message: string): IndexError {
+  return new IndexError("invalid_cursor", message);
 }
 
 export function decode_cursor(

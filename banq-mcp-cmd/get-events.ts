@@ -9,10 +9,7 @@ import {
   type EventDefinition,
   topics_for,
 } from "../contract/events/event-catalogue.ts";
-import {
-  type EventScanGroup,
-  scan_events,
-} from "../contract/events/event-scan.ts";
+import { type EventScanGroup, scan_events } from "../banq-idx/events/scan.ts";
 import type { McpError } from "../banq-mcp/mcp-errors.ts";
 import { with_timeout } from "../function/with-timeout.ts";
 import {
@@ -20,8 +17,8 @@ import {
   encode_cursor,
   type EventCursorPayload,
   type NormalizedEventQuery,
-} from "../banq-mcp/mcp-event-cursor.ts";
-import type { ResolvedEventContract } from "../banq-mcp/mcp-events.ts";
+} from "../banq-idx/events/cursor.ts";
+import type { ResolvedEventContract } from "../banq-idx/events/source.ts";
 import { ADDRESS_RX } from "../function/validation.ts";
 import { define_tool } from "./tool/define.ts";
 import { tool_error } from "./prompts/errors.ts";

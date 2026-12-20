@@ -26,6 +26,7 @@ const HELP_HANDLERS: Partial<Record<Command, (args: BanqArgs) => void>> = {
   "apow-claim": () => cmd_apow_claim(),
   "apow-claim-batch": () => cmd_apow_claim_batch(),
   acma: (a) => cmd_acma(a),
+  holders: (a) => cmd_holders(a),
 };
 
 /** Canonical command names with dedicated help pages. */
@@ -271,6 +272,7 @@ function pool_commands() {
       "ri|reindex:\t\t🎡 Re-index token positions",
       "ro|rates-of:\t\t📈 Interest rates of tokens",
       "tp|track-position:\t📊 Tracks position balances",
+      "hl|holders:\t\t👥 List position holders",
     ].join("\n  "),
   );
 }
@@ -852,6 +854,54 @@ function cmd_apow_claim_batch() {
   option_defaults();
   apow_examples();
 }
+///
+/// HOLDERS COMMANDs, OPTIONs & EXAMPLEs
+///
+function holders_options() {
+  console.log(
+    "\n%cHOLDERS OPTIONs",
+    "font-weight: bold",
+  );
+  console.log(
+    "  " + [
+      "-M|--mode $MODE:\t🔄 Position mode (supply, borrow)",
+      "-n|--limit $N:\t🔢 Holders per page (default: 10, max: 100)",
+      "-#|--page $N:\t\t📄 Page number (default: 1)",
+      "--wrapped:\t\t🪙 Index wrapper shares (supply only)",
+      "-Y|--broadcast:\t📡 Run the index scan",
+    ].join("\n  "),
+  );
+}
+function cmd_holders(
+  _args: BanqArgs,
+) {
+  console.log("XPower Banq: Position holders. 👥");
+  usage_title();
+  console.log(
+    "  banq holders $TOKEN --mode=supply [--options]",
+  );
+  console.log(
+    "  banq holders $TOKEN --mode=borrow [--options]",
+  );
+  pool_options();
+  holders_options();
+  wallet_options();
+  gas_options();
+  general_options();
+  option_defaults();
+  console.log(
+    "\n%cEXAMPLEs",
+    "font-weight: bold",
+  );
+  console.log(
+    "  " + [
+      "banq holders APOW -M supply -Y [--pool=P000] # 👥",
+      "banq holders APOW -M supply -Y --wrapped      # 🪙",
+      "banq holders XPOW -M borrow -Y --json         # 🐉",
+    ].join("\n  "),
+  );
+}
+
 ///
 /// ACMA COMMANDs, OPTIONs & EXAMPLEs
 ///

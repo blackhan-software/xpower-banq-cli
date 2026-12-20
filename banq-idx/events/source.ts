@@ -1,27 +1,24 @@
 import { ethers } from "ethers";
 
-import type { RunVersion } from "../arg/types.ts";
-import type { Registry } from "../env/registry.ts";
+import type { RunVersion } from "../../arg/types.ts";
+import type { Registry } from "../../env/registry.ts";
 import {
   pool_contract,
   token_contract,
   wrapper_contract,
-} from "../contract/read/contracts.ts";
-import { read_wrapper_ref } from "../contract/read/wrapper.ts";
+} from "../../contract/read/contracts.ts";
+import { read_wrapper_ref } from "../../contract/read/wrapper.ts";
 import type {
   DecodedEvent,
   EventFamily,
-} from "../contract/events/event-catalogue.ts";
-import {
-  ChunkTuner,
-  type EventScanHit,
-} from "../contract/events/event-scan.ts";
-import { iso } from "../function/iso.ts";
-import { map_limit } from "../function/map-limit.ts";
-import { sanitize } from "../function/sanitize.ts";
-import { sleep } from "../function/sleep.ts";
-import { is_zero_address } from "../function/validation.ts";
-import { McpError } from "./mcp-errors.ts";
+} from "../../contract/events/event-catalogue.ts";
+import { ChunkTuner, type EventScanHit } from "./scan.ts";
+import { iso } from "../../function/iso.ts";
+import { map_limit } from "../../function/map-limit.ts";
+import { sanitize } from "../../function/sanitize.ts";
+import { sleep } from "../../function/sleep.ts";
+import { is_zero_address } from "../../function/validation.ts";
+import { IndexError } from "../engine/error.ts";
 
 export const DEFAULT_EVENT_WINDOW_DAYS = 7;
 export const DEFAULT_EVENT_DEADLINE_MS = 10_000;
@@ -220,7 +217,7 @@ export class EventSource {
       }
     }
     if (last_was_null || last_error === undefined) {
-      throw new McpError(
+      throw new IndexError(
         "not_found",
         `block ${number} is not available from the provider`,
       );
@@ -238,11 +235,11 @@ export class EventSource {
         return await this.read_block(number, true);
       } catch (e) {
         last_error = e;
-        if (!(e instanceof McpError) || e.reason !== "not_found") throw e;
+        if (!(e instanceof IndexError) || e.reason !== "not_found") throw e;
       }
     }
     if (last_error !== undefined) throw last_error;
-    throw new McpError(
+    throw new IndexError(
       "not_found",
       `head block ${head} is not available from the provider`,
     );
@@ -251,7 +248,7 @@ export class EventSource {
   async verify_anchor(block: number, hash: string): Promise<void> {
     const current = await this.read_block(block, true);
     if (current.hash.toLowerCase() !== hash.toLowerCase()) {
-      throw new McpError(
+      throw new IndexError(
         "reorged",
         `anchor block ${block} changed; restart the query`,
       );
@@ -262,8 +259,8 @@ export class EventSource {
     try {
       return await this.read_block(number);
     } catch (e) {
-      if (e instanceof McpError && e.reason === "not_found") {
-        throw new McpError(
+      if (e instanceof IndexError && e.reason === "not_found") {
+        throw new IndexError(
           "not_found",
           `block history before block ${
             number + 1
@@ -330,7 +327,7 @@ export class EventSource {
         }
       }
     } catch (e) {
-      if (!(e instanceof McpError) || e.reason !== "not_found") throw e;
+      if (!(e instanceof IndexError) || e.reason !== "not_found") throw e;
     }
     const offset = Math.max(
       1,
@@ -341,7 +338,7 @@ export class EventSource {
     try {
       estimate_info = await this.#timestamp_block(estimated);
     } catch (e) {
-      if (!(e instanceof McpError) || e.reason !== "not_found") throw e;
+      if (!(e instanceof IndexError) || e.reason !== "not_found") throw e;
     }
 
     if (estimate_info === undefined) {
@@ -461,7 +458,7 @@ export class EventSource {
       input.from_ms !== undefined && input.to_ms !== undefined &&
       input.from_ms >= input.to_ms
     ) {
-      throw new McpError(
+      throw new IndexError(
         "invalid_argument",
         "from must be before to",
       );
@@ -470,7 +467,7 @@ export class EventSource {
       input.from_block !== undefined && input.to_block !== undefined &&
       input.from_block > input.to_block
     ) {
-      throw new McpError(
+      throw new IndexError(
         "invalid_argument",
         "from_block must not be after to_block",
       );
@@ -497,7 +494,7 @@ export class EventSource {
       upper = Math.min(upper, timestamp_upper);
     }
     if (upper < 0) {
-      throw new McpError(
+      throw new IndexError(
         "not_found",
         "the requested time range is before available chain history; use a later timestamp or an explicit block range",
       );
@@ -512,7 +509,7 @@ export class EventSource {
       anchor.number === 0 &&
       anchor.timestamp === 0
     ) {
-      throw new McpError(
+      throw new IndexError(
         "not_found",
         "the requested time range is before available chain history; use a later timestamp or an explicit block range",
       );
@@ -551,18 +548,18 @@ export class EventSource {
         input.from_ms !== undefined &&
         input.from_ms > head_info.timestamp * 1000
       ) {
-        throw new McpError(
+        throw new IndexError(
           "invalid_argument",
           "from must not be after the latest block",
         );
       }
       if (input.from_ms !== undefined) {
-        throw new McpError(
+        throw new IndexError(
           "not_found",
           "the requested time range is before available chain history; use a later timestamp or an explicit block range",
         );
       }
-      throw new McpError(
+      throw new IndexError(
         "not_found",
         "the requested range is outside available chain history; use an explicit available block range",
       );
@@ -739,7 +736,7 @@ export class EventSource {
           try {
             contract.asset = await this.asset_of(contract.address);
           } catch (e) {
-            throw new McpError(
+            throw new IndexError(
               "rpc_unavailable",
               `cannot resolve asset for ${contract.family} ${contract.address}: ${
                 e instanceof Error ? e.message : String(e)
@@ -831,7 +828,7 @@ export class EventSource {
               market_token: token,
             });
           } else if (wrapper.reason !== "no_wrapper") {
-            throw new McpError(
+            throw new IndexError(
               "rpc_unavailable",
               `cannot resolve wrapper for token ${token}: ${wrapper.reason}`,
             );
@@ -927,7 +924,7 @@ export class EventSource {
         block !== undefined && event.block_hash !== null &&
         block.hash.toLowerCase() !== event.block_hash.toLowerCase()
       ) {
-        throw new McpError(
+        throw new IndexError(
           "reorged",
           `block ${event.block_number} changed during the scan`,
         );

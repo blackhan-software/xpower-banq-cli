@@ -3,9 +3,9 @@ import { ethers } from "ethers";
 
 import { acma_abi } from "../contract/abi/abis.ts";
 import { context } from "./mcp-context.ts";
-import { RoleIndex } from "./mcp-roles-index.ts";
+import { RoleIndex } from "../banq-idx/acma/roles-index.ts";
 import { list_roles } from "../banq-mcp-cmd/list-roles.ts";
-import type { AcmaCacheData } from "../contract/acma/acma-types.ts";
+import type { AcmaCacheData } from "../banq-idx/acma/acma-types.ts";
 import {
   ACMA,
   addr,
