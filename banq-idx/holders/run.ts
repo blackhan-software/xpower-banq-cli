@@ -1,8 +1,8 @@
 import type { ethers } from "ethers";
 
-import { HolderIndex } from "../../banq-idx/holders/holders-index.ts";
-import type { HolderIndexSnapshot } from "../../banq-idx/holders/model.ts";
 import { sleep } from "../../function/sleep.ts";
+import { HolderIndex } from "./holders-index.ts";
+import type { HolderIndexSnapshot } from "./model.ts";
 
 export const DEFAULT_HOLDER_INDEX_TIMEOUT_MS = 120_000;
 export const DEFAULT_HOLDER_INDEX_POLL_MS = 25;
@@ -17,7 +17,7 @@ export type RunHolderIndexOptions = {
 };
 
 /**
- * Run one holder-index target to a terminal snapshot for a CLI read command.
+ * Run one holder-index target to a terminal snapshot for a CLI or diagnostic command.
  */
 export async function run_holder_index(
   options: RunHolderIndexOptions,

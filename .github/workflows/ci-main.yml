@@ -41,6 +41,8 @@ jobs:
         run: deno run -A cfg/generate.ts --network=testnet --no-local
       - name: Build MCP binary
         run: deno task build-banq-mcp-linux-x86_64
+      - name: Build idx binary
+        run: deno task build-banq-idx-linux-x86_64
       - name: Run tests
         env:
           REQUIRE_ANVIL: "1"

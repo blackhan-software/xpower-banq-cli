@@ -3,7 +3,7 @@ import type { AcmaCacheData, AcmaEvent, AcmaEventJson } from "./acma-types.ts";
 /**
  * Returns the cache directory path.
  */
-function cache_dir(): string {
+export function acma_cache_dir(): string {
   const xdg = Deno.env.get("XDG_CACHE_HOME");
   if (xdg) {
     return `${xdg}/banq-cli/acma`;
@@ -19,8 +19,12 @@ function cache_dir(): string {
 /**
  * Returns the cache file path for a given chain and contract.
  */
-function cache_path(chain_id: number, acma_address: string): string {
-  return `${cache_dir()}/${chain_id}-${acma_address}.json`;
+function cache_path(
+  chain_id: number,
+  acma_address: string,
+  root?: string,
+): string {
+  return `${root ?? acma_cache_dir()}/${chain_id}-${acma_address}.json`;
 }
 
 /**
@@ -29,8 +33,9 @@ function cache_path(chain_id: number, acma_address: string): string {
 export function load_cache(
   chain_id: number,
   acma_address: string,
+  root?: string,
 ): AcmaCacheData | null {
-  const path = cache_path(chain_id, acma_address);
+  const path = cache_path(chain_id, acma_address, root);
   try {
     const text = Deno.readTextFileSync(path);
     const data = JSON.parse(text) as AcmaCacheData;
@@ -52,8 +57,9 @@ export function save_cache(
   from_block: number,
   to_block: number,
   events: AcmaEvent[],
+  root?: string,
 ): void {
-  const dir = cache_dir();
+  const dir = root ?? acma_cache_dir();
   try {
     Deno.mkdirSync(dir, { recursive: true });
   } catch {
@@ -66,7 +72,7 @@ export function save_cache(
     toBlock: to_block,
     events: events.map(event_to_json),
   };
-  const path = cache_path(chain_id, acma_address);
+  const path = cache_path(chain_id, acma_address, root);
   const tmp = `${path}.tmp.${Date.now()}`;
   Deno.writeTextFileSync(tmp, JSON.stringify(data, null, 2));
   Deno.renameSync(tmp, path);
@@ -129,4 +135,141 @@ function json_to_event(json: AcmaEventJson): AcmaEvent {
     ...(json.caller !== undefined && { caller: BigInt(json.caller) }),
     ...(json.data !== undefined && { data: json.data }),
   };
+}
+
+export type AcmaCacheFile = {
+  path: string;
+  file: string;
+  chain_id: number | null;
+  acma: string | null;
+  from_block: number | null;
+  to_block: number | null;
+  events: number | null;
+  size_bytes: number;
+  modified_at: string | null;
+  valid: boolean;
+  error: string | null;
+};
+
+function is_record(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function valid_block(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
+function validate_cache_data(
+  value: unknown,
+): { data?: AcmaCacheData; error?: string } {
+  if (!is_record(value)) return { error: "cache root is not an object" };
+  if (
+    typeof value.chainId !== "number" || !Number.isInteger(value.chainId) ||
+    value.chainId <= 0
+  ) {
+    return { error: "cache chainId is invalid" };
+  }
+  if (typeof value.acma !== "string" || value.acma.length === 0) {
+    return { error: "cache acma is invalid" };
+  }
+  if (!valid_block(value.fromBlock) || !valid_block(value.toBlock)) {
+    return { error: "cache block range is invalid" };
+  }
+  if (value.fromBlock > value.toBlock) {
+    return { error: "cache block range is reversed" };
+  }
+  if (!Array.isArray(value.events)) {
+    return { error: "cache events is not an array" };
+  }
+  try {
+    events_from_cache(value as unknown as AcmaCacheData);
+  } catch (e) {
+    return {
+      error: `cache events are invalid: ${
+        e instanceof Error ? e.message : String(e)
+      }`,
+    };
+  }
+  return { data: value as unknown as AcmaCacheData };
+}
+
+/**
+ * List and validate ACMA cache files in the cache directory.
+ *
+ * Never creates or modifies files. Invalid/corrupt files are returned with
+ * `valid: false` and an error message so operational checks can report them.
+ */
+export function list_acma_cache(
+  root?: string,
+  chain_id?: number,
+): AcmaCacheFile[] {
+  const dir = root ?? acma_cache_dir();
+  let entries: Deno.DirEntry[];
+  try {
+    entries = [...Deno.readDirSync(dir)];
+  } catch {
+    return [];
+  }
+  const out: AcmaCacheFile[] = [];
+  for (const entry of entries) {
+    if (!entry.isFile || !entry.name.endsWith(".json")) continue;
+    const path = `${dir}/${entry.name}`;
+    let size_bytes = 0;
+    let modified_at: string | null = null;
+    try {
+      const stat = Deno.statSync(path);
+      size_bytes = stat.size;
+      modified_at = stat.mtime === null ? null : stat.mtime.toISOString();
+    } catch {
+      // report the file as unreadable below
+    }
+    let parsed: unknown;
+    let error: string | null = null;
+    try {
+      parsed = JSON.parse(Deno.readTextFileSync(path));
+    } catch (e) {
+      error = `cache file is not valid JSON: ${
+        e instanceof Error ? e.message : String(e)
+      }`;
+    }
+    const checked = error === null ? validate_cache_data(parsed) : { error };
+    const data = checked.data;
+    if (data !== undefined) {
+      const name_parts = entry.name.slice(0, -".json".length).split("-");
+      const file_chain = Number(name_parts[0]);
+      const file_acma = name_parts.slice(1).join("-");
+      if (file_chain !== data.chainId) {
+        error =
+          `cache chainId ${data.chainId} does not match file ${entry.name}`;
+      } else if (file_acma.toLowerCase() !== data.acma.toLowerCase()) {
+        error = `cache acma ${data.acma} does not match file ${entry.name}`;
+      }
+    } else {
+      error = checked.error ?? "cache file is invalid";
+    }
+    if (chain_id !== undefined) {
+      const entry_chain = data?.chainId ??
+        (() => {
+          const parsed_chain = Number(entry.name.split("-")[0]);
+          return Number.isInteger(parsed_chain) ? parsed_chain : null;
+        })();
+      if (entry_chain !== chain_id) continue;
+    }
+    const ok = error === null && data !== undefined;
+    out.push({
+      path,
+      file: entry.name,
+      chain_id: data?.chainId ?? null,
+      acma: data?.acma ?? null,
+      from_block: data?.fromBlock ?? null,
+      to_block: data?.toBlock ?? null,
+      events: data?.events.length ?? null,
+      size_bytes,
+      modified_at,
+      valid: ok,
+      error: ok ? null : error,
+    });
+  }
+  out.sort((a, b) => a.file.localeCompare(b.file));
+  return out;
 }

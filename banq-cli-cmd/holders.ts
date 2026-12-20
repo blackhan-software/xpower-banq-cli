@@ -17,7 +17,7 @@ import { require_provider } from "../function/provider.ts";
 import { wallet } from "../wallet/index.ts";
 import { type CommandResult, DRY_RUN } from "./types.ts";
 import { list_options } from "./tool/completions.ts";
-import { run_holder_index } from "./tool/holder-index.ts";
+import { run_holder_index } from "../banq-idx/holders/run.ts";
 import { my } from "./tool/position-of.ts";
 
 const DEFAULT_LIMIT = 10;

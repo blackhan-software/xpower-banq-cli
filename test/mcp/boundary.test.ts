@@ -183,10 +183,48 @@ Deno.test("shared boundary: indexing implementations live under banq-idx", async
 
 Deno.test("shared boundary: banq-idx/ is signer-free and CLI/MCP-independent", async () => {
   for (const path of await ts_files("banq-idx")) {
+    const is_entry = path.endsWith("banq-idx/idx-main.ts");
+    const source = await Deno.readTextFile(path);
+    if (!is_entry) {
+      assert(
+        !/\bconsole\.log\s*\(/.test(source),
+        `${path} writes to stdout`,
+      );
+    }
+    for (const specifier of import_specifiers(source)) {
+      for (
+        const forbidden of [
+          "banq-cli-cmd/",
+          "banq-cli/",
+          "banq-mcp-cmd/",
+          "banq-mcp/",
+          "wallet/",
+          "function/json.ts",
+          "etc/cli-spinner.ts",
+          "@modelcontextprotocol",
+        ]
+      ) {
+        assert(
+          !specifier.includes(forbidden),
+          `${path} imports forbidden surface: ${specifier}`,
+        );
+      }
+      if (!is_entry) {
+        assert(
+          !specifier.includes("banq-idx-cmd/"),
+          `${path} imports command surface: ${specifier}`,
+        );
+      }
+    }
+  }
+});
+
+Deno.test("shared boundary: banq-idx-cmd/ is a signer-free CLI surface", async () => {
+  for (const path of await ts_files("banq-idx-cmd")) {
     const source = await Deno.readTextFile(path);
     assert(
       !/\bconsole\.log\s*\(/.test(source),
-      `${path} writes to stdout`,
+      `${path} writes to stdout instead of returning a result`,
     );
     for (const specifier of import_specifiers(source)) {
       for (
@@ -208,6 +246,59 @@ Deno.test("shared boundary: banq-idx/ is signer-free and CLI/MCP-independent", a
       }
     }
   }
+  for (
+    const dir of [
+      "banq-cli",
+      "banq-cli-cmd",
+      "banq-mcp",
+      "banq-mcp-cmd",
+      "contract",
+    ]
+  ) {
+    for (const path of await ts_files(dir)) {
+      const source = await Deno.readTextFile(path);
+      for (const specifier of import_specifiers(source)) {
+        assert(
+          !specifier.includes("banq-idx-cmd/"),
+          `${path} imports idx command surface: ${specifier}`,
+        );
+      }
+    }
+  }
+});
+
+Deno.test("idx boundary: import graph contains no signer or CLI/MCP surface", async () => {
+  const specifiers = await graph("banq-idx/idx-main.ts");
+  assert(
+    specifiers.some((specifier) => specifier.endsWith("/banq-idx/idx-main.ts")),
+    "idx entry missing from its own graph",
+  );
+  for (const forbidden of FORBIDDEN) {
+    assert(
+      !specifiers.some((specifier) => specifier.endsWith(`/${forbidden}`)),
+      `forbidden module in idx graph: ${forbidden}`,
+    );
+  }
+  assert(
+    !specifiers.some((specifier) => specifier.includes("/banq-cli/")),
+    "CLI surface module in idx graph",
+  );
+  assert(
+    !specifiers.some((specifier) => specifier.includes("/banq-cli-cmd/")),
+    "CLI command module in idx graph",
+  );
+  assert(
+    !specifiers.some((specifier) => specifier.includes("/banq-mcp/")),
+    "MCP surface module in idx graph",
+  );
+  assert(
+    !specifiers.some((specifier) => specifier.includes("/banq-mcp-cmd/")),
+    "MCP command module in idx graph",
+  );
+  assert(
+    !specifiers.some((specifier) => specifier.includes("/wallet/")),
+    "wallet module in idx graph",
+  );
 });
 
 Deno.test("mcp boundary: prompt modules stay pure and tools leave envelopes to the boundary", async () => {
@@ -253,4 +344,38 @@ Deno.test("mcp boundary: CLI graph contains no MCP surface or SDK", async () => 
     ),
     "MCP SDK in CLI graph",
   );
+});
+
+Deno.test("idx boundary: only banq-idx build tasks grant write permission", async () => {
+  const deno = JSON.parse(await Deno.readTextFile("deno.json")) as {
+    tasks: Record<string, string>;
+  };
+  const compile = Object.entries(deno.tasks).filter(([name, command]) =>
+    name.startsWith("build-banq-") && command.includes("deno compile")
+  );
+  assert(compile.length >= 15, "expected compile tasks for all binaries");
+  let idxTasks = 0;
+  for (const [name, command] of compile) {
+    if (name.startsWith("build-banq-idx-")) {
+      idxTasks++;
+      assert(
+        command.includes("--allow-write"),
+        `${name} must grant write permission`,
+      );
+      assert(
+        command.includes("banq-idx/idx-main.ts"),
+        `${name} must build the idx entry point`,
+      );
+      assert(
+        !command.includes("--allow-ffi") && !command.includes("--allow-sys"),
+        `${name} should not grant ffi/sys`,
+      );
+    } else {
+      assert(
+        !command.includes("--allow-write"),
+        `${name} must not grant write permission`,
+      );
+    }
+  }
+  assertEquals(idxTasks, 5);
 });

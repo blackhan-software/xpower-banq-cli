@@ -61,6 +61,9 @@ jobs:
       - name: Build banq artifact(s)
         run: deno run build-banq-cli-${{ matrix.platform }}-${{ matrix.arch }}
 
+      - name: Build idx artifact(s)
+        run: deno run build-banq-idx-${{ matrix.platform }}-${{ matrix.arch }}
+
       - name: List artifact(s)
         run: ls -R ./dist
       - name: Upload artifact(s)
@@ -73,6 +76,11 @@ jobs:
         with:
           name: banq-mcp-${{ matrix.platform }}-${{ matrix.arch }}
           path: ./dist/banq-mcp.*
+      - name: Upload idx artifact(s)
+        uses: actions/upload-artifact@v7
+        with:
+          name: banq-idx-${{ matrix.platform }}-${{ matrix.arch }}
+          path: ./dist/banq-idx.*
 
   release:
     runs-on: ubuntu-latest

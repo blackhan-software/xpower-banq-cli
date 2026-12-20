@@ -1,5 +1,9 @@
 import { assertEquals } from "@std/assert";
-import { events_from_cache } from "./acma-cache.ts";
+import {
+  events_from_cache,
+  list_acma_cache,
+  save_cache,
+} from "./acma-cache.ts";
 import type { AcmaCacheData } from "./acma-types.ts";
 
 /**
@@ -122,4 +126,48 @@ Deno.test("acma-cache: events_from_cache op·sched event", () => {
   assertEquals(events[0].caller, 100n);
   assertEquals(events[0].target, 200n);
   assertEquals(events[0].nonce, 1);
+});
+
+Deno.test("acma-cache: list_acma_cache reports valid files and chain filter", () => {
+  const dir = Deno.makeTempDirSync();
+  try {
+    save_cache(
+      43113,
+      "0x1111111111111111111111111111111111111111",
+      10,
+      20,
+      [],
+      dir,
+    );
+    save_cache(
+      43114,
+      "0x2222222222222222222222222222222222222222",
+      30,
+      40,
+      [],
+      dir,
+    );
+    const all = list_acma_cache(dir);
+    assertEquals(all.length, 2);
+    assertEquals(all.every((entry) => entry.valid), true);
+    assertEquals(all.map((entry) => entry.chain_id), [43113, 43114]);
+    const testnet = list_acma_cache(dir, 43113);
+    assertEquals(testnet.length, 1);
+    assertEquals(testnet[0].acma, "0x1111111111111111111111111111111111111111");
+    assertEquals(testnet[0].events, 0);
+  } finally {
+    Deno.removeSync(dir, { recursive: true });
+  }
+});
+
+Deno.test("acma-cache: list_acma_cache surfaces corrupt files", () => {
+  const dir = Deno.makeTempDirSync();
+  try {
+    Deno.writeTextFileSync(`${dir}/43113-0xbad.json`, "{not json");
+    const [entry] = list_acma_cache(dir);
+    assertEquals(entry.valid, false);
+    assertEquals(entry.error?.includes("not valid JSON"), true);
+  } finally {
+    Deno.removeSync(dir, { recursive: true });
+  }
 });

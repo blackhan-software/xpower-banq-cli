@@ -9,12 +9,11 @@ import {
   load_runtime_config,
   type RuntimeConfig,
 } from "../cfg/runtime.ts";
-import type { Config } from "../cfg/types.ts";
 import pkg from "../package.json" with { type: "json" };
 import { TOOL_NAMES } from "../banq-mcp-cmd/index.ts";
 import { type McpArgs, parse } from "./mcp-args.ts";
 import { CHAIN_ID, type McpContext, open_context } from "./mcp-context.ts";
-import type { EventContractManifest } from "../banq-idx/events/source.ts";
+import { event_contracts_from_config } from "../banq-idx/events/manifest.ts";
 import { discover_holder_targets } from "../banq-idx/holders/discover.ts";
 import help from "./mcp-help.ts";
 import { log, log_error } from "./mcp-log.ts";
@@ -68,31 +67,6 @@ export function apply_mcp_env(
 export function holders_prewarm_enabled(env: EnvLike = Deno.env): boolean {
   const raw = env.get("BANQ_MCP_HOLDERS_PREWARM")?.trim().toLowerCase();
   return !(raw === "0" || raw === "false" || raw === "no" || raw === "off");
-}
-
-/**
- * Build the historical contract set from active pool configuration plus any
- * explicitly retained retired deployments.
- */
-export function event_contracts_from_config(
-  config: Config,
-): EventContractManifest[] {
-  const out: EventContractManifest[] = [];
-  for (const [pool, runs] of Object.entries(config.contracts.pools)) {
-    for (const [run, address] of Object.entries(runs)) {
-      if (address === undefined) continue;
-      out.push({
-        address,
-        run: run as EventContractManifest["run"],
-        family: "pool",
-        pool,
-      });
-    }
-  }
-  for (const entry of config.events?.contracts ?? []) {
-    out.push({ ...entry });
-  }
-  return out;
 }
 
 if (import.meta.main) {

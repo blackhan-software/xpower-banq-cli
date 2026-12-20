@@ -5,7 +5,7 @@ const OS: Record<string, string> = {
 };
 
 export async function build_current(
-  target: "banq-cli" | "banq-mcp",
+  target: "banq-cli" | "banq-mcp" | "banq-idx",
 ): Promise<number> {
   const os = OS[Deno.build.os];
   const task = `build-${target}-${os}-${Deno.build.arch}`;

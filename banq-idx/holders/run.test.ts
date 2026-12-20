@@ -11,9 +11,9 @@ import {
   HolderTestProvider,
   transfer_log,
 } from "../../test/mcp/holder-provider.ts";
-import { run_holder_index } from "./holder-index.ts";
+import { run_holder_index } from "./run.ts";
 
-Deno.test("cli holder index: waits for a ready snapshot", async () => {
+Deno.test("holder index runner: waits for a ready snapshot", async () => {
   const provider = new HolderTestProvider(fixture_handlers(), 100, 10);
   provider.logs = [
     transfer_log({
@@ -34,7 +34,7 @@ Deno.test("cli holder index: waits for a ready snapshot", async () => {
   assertEquals(snapshot.holders?.length, 1);
 });
 
-Deno.test("cli holder index: surfaces errors and stops timers", async () => {
+Deno.test("holder index runner: surfaces errors and stops timers", async () => {
   const provider = new HolderTestProvider(fixture_handlers(), 100, 10);
   provider.fail_logs = true;
   await assertRejects(
