@@ -29,6 +29,12 @@ deno task build-banq-cli
 deno task build-banq-mcp
 ```
 
+🏗️ Build the indexing diagnostics CLI (`banq-idx`): one binary for both networks
+
+```sh
+deno task build-banq-idx
+```
+
 [deno]: https://deno.com/
 
 ## Installation
@@ -297,6 +303,37 @@ banq apow-claim APOW --nft-id=202500 [-Y|--broadcast]
 banq apow-claim-batch APOW --nft-id=202500,202503 [-Y|--broadcast]
 ```
 
+## Indexing Tool (`banq-idx`)
+
+🏗️ `banq-idx` is the standalone indexing diagnostics and operations CLI. It shares the signer-free indexing library with `banq` and `banq-mcp` and is the only binary allowed to persist index cache state (`--allow-write`); `banq` and `banq-mcp` remain read-only for persistent state. All three binaries ship together in the release bundle.
+
+### Install
+
+```sh
+[sudo] cp ./dist/banq-idx.x86_64-linux.run /usr/local/bin/banq-idx
+[sudo] chmod +x /usr/local/bin/banq-idx
+```
+
+### Run
+
+🌐 The network defaults to mainnet: pass `--testnet` for Fuji, or use `--mainnet`, `--network mainnet|testnet`, or `BANQ_IDX_NETWORK=mainnet|testnet`. `--rpc <url>` is repeatable and replaces the built-in ring; `--run`/`-V` selects the contract run; `--json`/`-j` emits structured data.
+
+```sh
+banq-idx --testnet status --json
+banq-idx --testnet doctor --json
+banq-idx --testnet roles --pool P000 --json
+banq-idx --testnet holders APOW --mode supply --pool P000 --limit 10 --page 1 --json
+banq-idx --testnet events --pool P000 --type pool.supply --from-block 0 --to-block 200 --limit 10 --json
+```
+
+- `status` — read-only provider/cache inventory; state scope is disk cache + RPC, not another process's in-memory indexes.
+- `doctor` — active config/provider/contract/cache write/cache integrity checks; exits non-zero on failure.
+- `roles` — scans and reconstructs ACMA state, reports cache coverage, and updates the ACMA cache (sole writer). Supports `--acma`, `--from-block`, `--to-block`, `--max-blocks`, `--no-cache`.
+- `holders` — runs the one-shot holder index for a position or wrapped supply target and reports snapshot metadata, coverage, totals, and rows.
+- `events` — fixed-range diagnostic event scan with enriched events and range/page/scan metadata; cursor pagination remains part of MCP `get_events`.
+
+The ACMA cache keeps the existing platform cache path (`$XDG_CACHE_HOME/banq-cli/acma` or equivalent), one `${chainId}-${acma}.json` file per contract, written atomically. There is no cross-process lock; avoid running concurrent cache-refreshing `banq-idx roles` processes. See [ARCHITECTURE.md](./ARCHITECTURE.md) for the full indexing and layer design.
+
 ## MCP Server (Read-only)
 
 🤖 `banq-mcp` is a read-only Model Context Protocol server for AI harnesses. It exposes fourteen tools over stdio — pools, positions, holders (suppliers/borrowers, including ERC-4626 wrapped supply positions), health, rates, caps, oracle quotes, PoW difficulty, ACMA roles, vault/wrapper state, pool configuration, historical protocol events, and the event-type catalogue — and owns no wallet or key. It is a separate binary; there is no `banq mcp` subcommand.
@@ -395,7 +432,7 @@ Use `--testnet` for Fuji. Do **not** add `PRIVATE_KEY` to the server's environme
 
 ## Development
 
-Config lives in YAML (`yml/banq.mainnet.yaml` / `yml/banq.testnet.yaml`, plus gitignored `yml/*.local.yaml` overrides). The CLI and MCP server load it at runtime; compiled binaries embed the base YAML only. `cfg/generate.ts` remains available for generating `.env/banq.{net}.env` artifacts (used by the test suite via `--env`).
+Config lives in YAML (`yml/banq.mainnet.yaml` / `yml/banq.testnet.yaml`, plus gitignored `yml/*.local.yaml` overrides). The CLI, MCP server, and indexing tool load it at runtime; compiled binaries embed the base YAML only. `cfg/generate.ts` remains available for generating `.env/banq.{net}.env` artifacts (used by the test suite via `--env`).
 
 ### Run
 

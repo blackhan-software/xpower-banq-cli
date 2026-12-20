@@ -32,6 +32,20 @@ The same binary serves both networks; pass `--mainnet` (default) or `--testnet`.
 
 The same binary serves both networks; it defaults to mainnet, and `--mainnet` or `--testnet` can be passed at startup.
 
+🏗️ Copy `banq-idx.x86_64-*.run` (or `*.exe`) to an installation folder:
+
+```sh
+[sudo] cp ./Downloads/banq-idx.x86_64-linux.run /usr/local/bin/banq-idx
+```
+
+🏦 Mark `banq-idx` as an executable: on Linux (et al.)
+
+```sh
+[sudo] chmod +x /usr/local/bin/banq-idx
+```
+
+The same binary serves both networks; it defaults to mainnet, and `--mainnet`, `--testnet`, `--network mainnet|testnet`, or `BANQ_IDX_NETWORK=mainnet|testnet` can be used.
+
 ## Usage
 
 🔑 Define the private-key of your user account: optional
@@ -166,6 +180,26 @@ nc -l 8765 | banq xpow-mint [-Y|--broadcast] -Pj [--batch-size=1] # nc: netcat; 
 banq apow-claim APOW --nft-id=202500 [-Y|--broadcast]
 banq apow-claim-batch APOW --nft-id=202500,202503 [-Y|--broadcast]
 ```
+
+## Indexing Tool (`banq-idx`)
+
+🏗️ `banq-idx` is the standalone indexing diagnostics and operations CLI. It shares the signer-free indexing library with `banq` and `banq-mcp` and is the only binary allowed to persist index cache state; the CLI and MCP server remain read-only for filesystem state. All three binaries are included in the same release.
+
+```sh
+banq-idx --mainnet status --json
+banq-idx --mainnet doctor --json
+banq-idx --mainnet roles --pool P000 --json
+banq-idx --mainnet holders APOW --mode supply --pool P000 --json
+banq-idx --mainnet events --pool P000 --type pool.supply --from-block 0 --to-block 200 --json
+```
+
+- `status` — read-only network/provider/cache inventory.
+- `doctor` — active config/provider/contract/cache checks; exits non-zero on failure.
+- `roles` — ACMA scan/reconstruction and cache refresh (sole cache writer); supports `--acma`, `--from-block`, `--to-block`, `--max-blocks`, `--no-cache`.
+- `holders` — runs the one-shot holder index and reports snapshot metadata/coverage/rows; supports `--pool`, `--wrapped`, `--limit`, `--page`.
+- `events` — fixed-range diagnostic event scan including enriched events and scan metadata; cursor pagination remains part of MCP `get_events`.
+
+The ACMA cache uses the platform cache path (`$XDG_CACHE_HOME/banq-cli/acma` or equivalent) with atomic `${chainId}-${acma}.json` files. Run one cache-refreshing `banq-idx` process at a time. A separate `banq-idx` process sees disk cache and RPC only, not live in-memory indexes inside a running `banq-mcp`.
 
 ## MCP Server (Read-only)
 

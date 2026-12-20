@@ -7,10 +7,11 @@ Deno v2 CLI for lending/borrowing XPOW and APOW on Avalanche C-Chain (ethers.js 
 ```sh
 npm install                  # triggers `prepare` (`deno install --node-modules-dir=auto` + `npm/postinstall.sh`); node_modules/ is required for npm: specifier deps + Ledger native modules
 npm run banq -- [args]       # run CLI (default mainnet; --testnet for Fuji)
-npm test                     # banq-cli/ + banq-cli-cmd/ + banq-mcp/ + banq-mcp-cmd/ + test/mcp + cfg/ tests (no anvil needed)
+npm test                     # banq-cli/ + banq-cli-cmd/ + banq-idx/ + banq-idx-cmd/ + banq-mcp/ + banq-mcp-cmd/ + test/mcp + cfg/ tests (no anvil needed)
 npm run test:all             # ALL tests including test/ integration (needs anvil on $PATH)
 npm run test:cli             # banq-cli/ only
 npm run test:cmd             # banq-cli-cmd/ only
+npm run test:idx             # banq-idx/ + banq-idx-cmd/ only
 npm run test:mcp             # co-located banq-mcp/ + banq-mcp-cmd/ + test/mcp + cfg/ tests
 npm run lint                 # deno lint
 deno check                   # typecheck (CI-enforced, NOT in any npm script)
@@ -22,9 +23,9 @@ deno task clean              # rm -rf dist
 deno run -A cfg/generate.ts --network=testnet && deno test -A --env=.env/banq.testnet.env banq-cli-cmd/supply-tokens.test.ts
 ```
 
-**Build**: use `npm install` and `deno task build-banq-cli` (or `deno task build-banq-cli-{os}-{arch}`); the single binary embeds both base YAML configs and selects the network at runtime (default mainnet; `--mainnet`/`--testnet`/`--network`/`BANQ_NETWORK`).
+**Build**: use `npm install` and `deno task build-banq-cli` (or `deno task build-banq-cli-{os}-{arch}`). All three binaries (`banq`, `banq-mcp`, `banq-idx`) are built separately, embed both base YAML configs, and select the network at runtime (default mainnet; `--mainnet`/`--testnet`/`--network` with surface-specific env fallbacks). See `ARCHITECTURE.md` for the full layer/binary map.
 
-CI gate order (`.github/workflows/ci-main.yml`): `deno fmt --check` → `deno install --node-modules-dir=auto --allow-scripts=...` → `python3 npm/postinstall.py node_modules/@ledgerhq` → `deno check` → `deno lint` → generate config (`--no-local`) → `deno task build-banq-mcp-linux-x86_64` → `deno test -A --env=.env/banq.testnet.env`. Run `deno check` and `deno fmt` before finishing — `npm run lint`/`npm test` alone won't catch type or format failures that break CI.
+CI gate order (`.github/workflows/ci-main.yml`): `deno fmt --check` → `deno install --node-modules-dir=auto --allow-scripts=...` → `python3 npm/postinstall.py node_modules/@ledgerhq` → `deno check` → `deno lint` → generate config (`--no-local`) → `deno task build-banq-mcp-linux-x86_64` → `deno task build-banq-idx-linux-x86_64` → `deno test -A --env=.env/banq.testnet.env`. Run `deno check` and `deno fmt` before finishing — `npm run lint`/`npm test` alone won't catch type or format failures that break CI.
 
 **`npm/postinstall.py` is required** (verify with `npm run check:ledger` / `deno run -A npm/check-ledger.ts`): `@ledgerhq/*` packages export ESM with extensionless relative imports (`"./errors"`). Deno requires `.js` extensions, so the script strips the `"import"` condition from their `package.json`, routing to the CJS entry. Without `node_modules/` (from `npm install`) + `postinstall`, Ledger wallet imports fail. `npm install` runs `npm/postinstall.sh` (shell completion + calls `postinstall.py`); CI runs `python3 npm/postinstall.py node_modules/@ledgerhq` directly.
 
@@ -32,9 +33,9 @@ CI gate order (`.github/workflows/ci-main.yml`): `deno fmt --check` → `deno in
 
 ## Config files
 
-YAML is the source of truth in `yml/` (`yml/banq.{net}.yaml` committed, `yml/banq.{net}.local.yaml` gitignored). `cfg/generate.ts` flattens the layers into a dotenv artifact (`.env/banq.{net}.env`, gitignored) used by tests via `--env`. The CLI and MCP entry points load config at runtime (`cfg/runtime.ts`, `cfg/network.ts`): source runs include the local overlay, compiled binaries embed both base YAML files via `--include` and use base only.
+YAML is the source of truth in `yml/` (`yml/banq.{net}.yaml` committed, `yml/banq.{net}.local.yaml` gitignored). `cfg/generate.ts` flattens the layers into a dotenv artifact (`.env/banq.{net}.env`, gitignored) used by tests via `--env`. The CLI, MCP, and idx entry points load config at runtime (`cfg/runtime.ts`, `cfg/network.ts`): source runs include the local overlay, compiled binaries embed both base YAML files via `--include` and use base only.
 
-- **Run (dev)**: `deno run -A ./banq-cli/cli-main.ts` (runtime config, local overlay; default mainnet, `--testnet` for Fuji)
+- **Run (dev)**: `deno run -A ./banq-cli/cli-main.ts` (runtime config, local overlay; default mainnet, `--testnet` for Fuji); `deno run -A ./banq-idx/idx-main.ts` for indexing diagnostics
 - **Test (dev)**: base + local overlay → `deno run -A cfg/generate.ts --network=testnet && deno test -A --env=.env/banq.testnet.env`
 - **Build/CI**: base only (`--no-local`), no secret/override overlay
 
@@ -52,7 +53,8 @@ Static addresses flatten to `{PREFIX}_ADDRESS_{RUN}` (`CAPS_ADDRESS_{run}`, `P{i
 |---|---|
 | `banq-cli/` | CLI entry point (`cli-main.ts`), command router (`cli-router.ts`), arg parsing |
 | `banq-cli-cmd/` | CLI command impls, each with co-located `.test.ts`, plus CLI-only helpers in `tool/` (formatting, plotting, write helpers) |
-| `banq-idx/` | Sole shared, signer-free indexing layer: scan primitives (`scan/`), event source/cursor/scan/tuner (`events/`), ACMA events/state/cache/role index (`acma/`), holder log index/model/target/Routescan client (`holders/`), engine primitives (`engine/`); no CLI/MCP/wallet imports, no stdout writes |
+| `banq-idx/` | Sole shared, signer-free indexing layer: scan primitives (`scan/`), event source/cursor/scan/tuner/manifest (`events/`), ACMA events/state/cache/role index (`acma/`), holder index/model/target/query/Routescan client/runner (`holders/`), engine primitives (`engine/`), plus the `idx-main.ts` CLI entry; library modules have no CLI/MCP/wallet imports and no stdout writes |
+| `banq-idx-cmd/` | `banq-idx` CLI command impls (`status`, `doctor`, `roles`, `holders`, `events`) and tests; signer-free, no stdout writes, returns structured data/text for `idx-main.ts` to print |
 | `banq-mcp/` | Separate `banq-mcp` binary: entry (`mcp-main.ts`), args (`mcp-args.ts`), help (`mcp-help.ts`), server/context wiring, MCP error and logging adapters |
 | `banq-mcp-cmd/` | MCP tool impls, one file per tool named in kebab-case after the tool (e.g. `get-holders.ts`), shared helpers in `tool/`, model-facing text in `prompts/` (`summary.ts`, `errors.ts`), shared types in `types.ts`, registration in `index.ts` |
 | `contract/` | Shared signer-free protocol core: `abi/` (versioned ABIs), `read/` (contract factories/version shims, positions, wrappers, market, oracle, PoW, pure rate math), `events/event-catalogue.ts`, `version.ts`, `revert-reason.ts` |
@@ -69,7 +71,18 @@ Static addresses flatten to `{PREFIX}_ADDRESS_{RUN}` (`CAPS_ADDRESS_{run}`, `P{i
 | `constant/` | `UNIT_BIG` (10^18 bigint), `UNIT_DEC` (Decimal) |
 | `npm/` | `postinstall.sh` (shell completion + Ledger fix) and `postinstall.py` |
 
-`banq-cli*` and `banq-mcp*` both import the shared `banq-idx/`, `contract/`, and `function/` layers one-way; neither imports the other's layer. `banq-idx/` builds on `contract/`, `function/`, and `env/`. `banq-idx/` is the sole home for indexing and indexing-related scans (event source/cursor/scanning, holder/ACMA indexes, log and deploy-block scans, Routescan client). `contract/` is signer-free protocol core and must not import `banq-idx/`, `banq-cli*`, `banq-mcp*`, or `wallet/`; `function/` must not import `contract/` or `banq-idx/`; `banq-idx/` must not import `banq-cli*`, `banq-mcp*`, or `wallet/`. `test/mcp/boundary.test.ts` enforces these edges.
+`banq-cli*` and `banq-mcp*` both import the shared `banq-idx/`, `contract/`, and `function/` layers one-way; neither imports the other's layer. `banq-idx/` builds on `contract/`, `function/`, `env/`, and config types. `banq-idx/` is the sole home for indexing and indexing-related scans (event source/cursor/scanning, holder/ACMA indexes, log and deploy-block scans, Routescan client). `banq-idx/idx-main.ts` is the only file allowed to import `banq-idx-cmd/` and write stdout; `banq-idx-cmd/` is the signer-free CLI command surface and is never imported by CLI/MCP. `contract/` is signer-free protocol core and must not import `banq-idx/`, `banq-cli*`, `banq-mcp*`, or `wallet/`; `function/` must not import `contract/` or `banq-idx/`; `banq-idx/` library modules must not import `banq-cli*`, `banq-mcp*`, `banq-idx-cmd/`, or `wallet/`. `test/mcp/boundary.test.ts` enforces these edges, including build permission isolation (only `banq-idx` tasks grant `--allow-write`). Full architecture: `ARCHITECTURE.md`.
+
+## Indexing tool (`banq-idx`)
+
+A separate diagnostic/operations binary, `banq-idx/idx-main.ts`, built as `banq-idx` and shipped with the same release as `banq` and `banq-mcp`. It shares the signer-free `banq-idx/` library and is **the sole persistent index-state writer**.
+
+- **Commands**: `status` (read-only provider/cache inventory), `doctor` (config/provider/contract/cache write/integrity checks), `roles` (ACMA scan + cache update), `holders` (one-shot holder index), `events` (fixed-range event scan; no cursor support).
+- **Network**: default mainnet; `--mainnet` / `--testnet` / `--network` / `BANQ_IDX_NETWORK`.
+- **Permissions**: `--allow-env --allow-net --allow-read --allow-write`; no `ffi` or `sys`. CLI/MCP builds have no `--allow-write`.
+- **State ownership**: ACMA cache at `$XDG_CACHE_HOME/banq-cli/acma` (or platform equivalent), `${chainId}-${acma}.json`, atomic temp+rename writes. CLI `acma` reads the cache only; `banq-idx roles` refreshes it. No cross-process lock; run one cache writer at a time.
+- **Scope limit**: a separate `banq-idx` process sees disk cache and RPC only, not live in-memory indexes inside a running `banq-mcp`. It is not a daemon or IPC service.
+- **Build**: `deno task build-banq-idx` / `deno task build-banq-idx-{os}-{arch}`, output `dist/banq-idx.{arch}-{os}.{run|exe}`. See `ARCHITECTURE.md` for the indexing architecture and layer rules.
 
 ## MCP server (`banq-mcp`)
 
@@ -173,7 +186,7 @@ the agent's toolbelt, never its signer.
 - **Command dispatch**: `cli_banq(args)` is an async generator yielding `[Command, Argument[], Result[]]` tuples. Tests use `cli_next(args)` for single-command extraction.
 - **Dry-run by default**: All tx commands need `--broadcast` (`-Y`) to actually execute. Without it, returns `[args, [false]]`.
 - **Address convention**: All addresses are `bigint` internally. `addressOf(n)` (aliased `x`) → checksummed hex. `abbressOf(n)` (aliased `y`) → abbreviated `0xABCD…1234`. CLI hex literals use `n` suffix (`0x123abcn`).
-- **Config**: YAML layers in `yml/` are loaded at runtime (`cfg/runtime.ts` shared by both entry points; MCP never applies signer keys to its process env) or flattened to dotenv by `cfg/generate.ts` for tests `--env`; `cfg/flatten.ts` is the single canonical inverse mapping. `RUN_VERSIONS`/`resolve_run_version` in `arg/types.ts` are canonical.
+- **Config**: YAML layers in `yml/` are loaded at runtime (`cfg/runtime.ts` shared by all three entry points; MCP and idx never apply signer keys to their process env) or flattened to dotenv by `cfg/generate.ts` for tests `--env`; `cfg/flatten.ts` is the single canonical inverse mapping. `RUN_VERSIONS`/`resolve_run_version` in `arg/types.ts` are canonical.
 - **All ethers.js Contract calls are async**, including view/pure functions — always `await`.
 - **RPC failover**: `provider.urls` feeds `function/provider-pool.ts` (sticky random endpoint, 60s cooldown + circular rotation on error); tokens/oracles are discovered from deployed pools, not env (`env/registry.ts`, memoized per `(chainId, run)`; `discover_clear()` resets for tests).
 - **Universal flags**: `--json`/`-j` (output format), `--no-progress`/`-P` (suppress spinner; needed when piping `xpow-mine` → `xpow-mint`).
