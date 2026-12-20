@@ -58,6 +58,11 @@ Deno.test("idx holders: supply target returns snapshot metadata and rows", async
   const provider = provider_for(addr(S_POS_A), 0x5001n, 1_000n * WAD);
   const ctx = ctx_for(provider);
   try {
+    const sentinel = `${ctx.cache_root}/sentinel.json`;
+    Deno.writeTextFileSync(sentinel, "do-not-touch");
+    const listing_before = [...Deno.readDirSync(ctx.cache_root)]
+      .map((entry) => entry.name)
+      .sort();
     const result = await holders(
       ctx,
       parse([
@@ -104,6 +109,13 @@ Deno.test("idx holders: supply target returns snapshot metadata and rows", async
     assertEquals(data.holders[0].value, "1000.0");
     assertEquals(data.total_supplied?.value, "1000.0");
     assertEquals(result.text.includes("holders=1"), true);
+    assertEquals(Deno.readTextFileSync(sentinel), "do-not-touch");
+    assertEquals(
+      [...Deno.readDirSync(ctx.cache_root)]
+        .map((entry) => entry.name)
+        .sort(),
+      listing_before,
+    );
   } finally {
     ctx.destroy();
     Deno.removeSync(ctx.cache_root, { recursive: true });

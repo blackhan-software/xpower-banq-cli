@@ -1,18 +1,22 @@
 import type { AcmaCacheData, AcmaEvent, AcmaEventJson } from "./acma-types.ts";
 
+export type CacheEnv = {
+  get(key: string): string | undefined;
+};
+
 /**
  * Returns the cache directory path.
  */
-export function acma_cache_dir(): string {
-  const xdg = Deno.env.get("XDG_CACHE_HOME");
+export function acma_cache_dir(env: CacheEnv = Deno.env): string {
+  const xdg = env.get("XDG_CACHE_HOME");
   if (xdg) {
     return `${xdg}/banq-cli/acma`;
   }
-  const local = Deno.env.get("LOCALAPPDATA");
+  const local = env.get("LOCALAPPDATA");
   if (local) {
     return `${local}/banq-cli/acma`;
   }
-  const home = Deno.env.get("HOME") ?? ".";
+  const home = env.get("HOME") ?? ".";
   return `${home}/.cache/banq-cli/acma`;
 }
 

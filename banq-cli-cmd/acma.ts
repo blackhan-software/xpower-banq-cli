@@ -169,18 +169,21 @@ function parse_sub(args: BanqArgs): AcmaSubcommand {
   return "show";
 }
 
-async function scan_events(
-  sps: {
-    provider: import("ethers").Provider;
-    acma_hex: string;
-    chain_id: number;
-    to_block: number;
-    max_blocks: number;
-    no_cache: boolean;
-    from_block_arg: number | undefined;
-    on_block: ((cursor: number, from: number, to: number) => void) | undefined;
-    run: RunVersion;
-  },
+export type AcmaScanOptions = {
+  provider: import("ethers").Provider;
+  acma_hex: string;
+  chain_id: number;
+  to_block: number;
+  max_blocks: number;
+  no_cache: boolean;
+  from_block_arg: number | undefined;
+  on_block: ((cursor: number, from: number, to: number) => void) | undefined;
+  run: RunVersion;
+  cache_root?: string;
+};
+
+export async function scan_events(
+  sps: AcmaScanOptions,
 ): Promise<AcmaEvent[]> {
   return await scan_acma_cached({
     provider: sps.provider,
@@ -193,7 +196,9 @@ async function scan_events(
     from_block: sps.from_block_arg,
     // The CLI is read-only for persistent index state; `banq-idx roles`
     // owns cache writes.
-    store: { load: load_cache },
+    store: {
+      load: (chain_id, acma) => load_cache(chain_id, acma, sps.cache_root),
+    },
     on_block: sps.on_block,
   });
 }

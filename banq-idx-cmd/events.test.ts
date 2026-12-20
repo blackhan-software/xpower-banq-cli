@@ -64,6 +64,11 @@ Deno.test("idx events: scans range and reports enriched events + scan metadata",
   const provider = provider_with_supplies();
   const ctx = ctx_for(provider);
   try {
+    const sentinel = `${ctx.cache_root}/sentinel.json`;
+    Deno.writeTextFileSync(sentinel, "do-not-touch");
+    const listing_before = [...Deno.readDirSync(ctx.cache_root)]
+      .map((entry) => entry.name)
+      .sort();
     const result = await events(
       ctx,
       parse([
@@ -102,6 +107,13 @@ Deno.test("idx events: scans range and reports enriched events + scan metadata",
     assertEquals(data.scan.complete, true);
     assertEquals(data.scan.chunks >= 1, true);
     assertEquals(result.text.includes("block 190 pool.supply"), true);
+    assertEquals(Deno.readTextFileSync(sentinel), "do-not-touch");
+    assertEquals(
+      [...Deno.readDirSync(ctx.cache_root)]
+        .map((entry) => entry.name)
+        .sort(),
+      listing_before,
+    );
   } finally {
     ctx.destroy();
     Deno.removeSync(ctx.cache_root, { recursive: true });

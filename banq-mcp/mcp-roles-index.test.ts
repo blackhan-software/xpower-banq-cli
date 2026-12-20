@@ -2,6 +2,7 @@ import { assert, assertEquals } from "@std/assert";
 import { ethers } from "ethers";
 
 import { acma_abi } from "../contract/abi/abis.ts";
+import { load_cache, save_cache } from "../banq-idx/acma/acma-cache.ts";
 import { context } from "./mcp-context.ts";
 import { RoleIndex } from "../banq-idx/acma/roles-index.ts";
 import { list_roles } from "../banq-mcp-cmd/list-roles.ts";
@@ -17,6 +18,7 @@ import {
   USER,
 } from "../test/mcp/fixture.ts";
 import { wait_for as wait_until } from "../test/wait-for.ts";
+import { event_log, EventTestProvider } from "../test/mcp/event-provider.ts";
 
 function wait_for(check: () => boolean, timeout_ms = 3_000) {
   return wait_until(check, timeout_ms, 10);
@@ -164,6 +166,107 @@ Deno.test("mcp roles index: resumes from a cache without a CLI run", async () =>
   assertEquals(snap.events_count, 1);
   assertEquals(snap.partial, false);
   index.stop();
+});
+
+function role_label_log(
+  block: number,
+  role_id: bigint,
+  label: string,
+): ethers.Log {
+  return event_log({
+    address: addr(ACMA),
+    interface: new ethers.Interface(acma_abi(RUN)),
+    event: "RoleLabel",
+    args: [role_id, label],
+    block,
+  });
+}
+
+Deno.test("mcp roles index: loads real disk cache and catches up without writing", async () => {
+  const root = Deno.makeTempDirSync();
+  try {
+    const acma = addr(ACMA);
+    save_cache(CHAIN_ID, acma, 0, 100, [{
+      block: 10,
+      logIndex: 0,
+      txHash: `0x${"aa".repeat(32)}`,
+      kind: "labeled",
+      roleId: 5n,
+      label: "CACHED_ROLE",
+    }], root);
+    const file = `${root}/${CHAIN_ID}-${acma}.json`;
+    const before = Deno.readTextFileSync(file);
+    const provider = new EventTestProvider(fixture_handlers(), 150);
+    provider.logs = [role_label_log(120, 6n, "RPC_ROLE")];
+    const index = new RoleIndex({
+      provider,
+      chain_id: CHAIN_ID,
+      run: RUN,
+      registry: () => Promise.resolve(fixture_registry()),
+      chunk_blocks: 100,
+      refresh_ms: 60_000,
+      cache_loader: (chain_id, acma_address) =>
+        load_cache(chain_id, acma_address, root),
+      logger: () => {},
+    });
+    index.start();
+    try {
+      await wait_for(() => index.snapshot().status === "ready");
+      const snap = index.snapshot();
+      assertEquals(snap.from_block, 0);
+      assertEquals(snap.indexed_to, 150);
+      assertEquals(snap.state?.roles.get(5n)?.label, "CACHED_ROLE");
+      assertEquals(snap.state?.roles.get(6n)?.label, "RPC_ROLE");
+      assertEquals(provider.log_ranges, [{ from: 101, to: 150 }]);
+      assertEquals(Deno.readTextFileSync(file), before);
+      assertEquals(
+        [...Deno.readDirSync(root)].map((entry) => entry.name),
+        [`${CHAIN_ID}-${acma}.json`],
+      );
+    } finally {
+      index.stop();
+    }
+  } finally {
+    Deno.removeSync(root, { recursive: true });
+  }
+});
+
+Deno.test("mcp roles index: corrupt disk cache falls back to RPC without rewriting", async () => {
+  const root = Deno.makeTempDirSync();
+  try {
+    const acma = addr(ACMA);
+    const file = `${root}/${CHAIN_ID}-${acma}.json`;
+    Deno.writeTextFileSync(file, "{not json");
+    const provider = new EventTestProvider(fixture_handlers(), 30);
+    provider.logs = [role_label_log(10, 7n, "RPC_ROLE")];
+    const index = new RoleIndex({
+      provider,
+      chain_id: CHAIN_ID,
+      run: RUN,
+      registry: () => Promise.resolve(fixture_registry()),
+      chunk_blocks: 100,
+      refresh_ms: 60_000,
+      cache_loader: (chain_id, acma_address) =>
+        load_cache(chain_id, acma_address, root),
+      logger: () => {},
+    });
+    index.start();
+    try {
+      await wait_for(() => index.snapshot().status === "ready");
+      const snap = index.snapshot();
+      assertEquals(snap.indexed_to, 30);
+      assertEquals(snap.state?.roles.get(7n)?.label, "RPC_ROLE");
+      assertEquals(Deno.readTextFileSync(file), "{not json");
+      assertEquals(
+        [...Deno.readDirSync(root)].map((entry) => entry.name),
+        [`${CHAIN_ID}-${acma}.json`],
+      );
+    } finally {
+      index.stop();
+    }
+  } finally {
+    Deno.removeSync(root, { recursive: true });
+  }
 });
 
 Deno.test("mcp roles index: adapts chunk size to RPC log range limit", async () => {

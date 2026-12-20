@@ -1,7 +1,9 @@
 import { assertEquals } from "@std/assert";
 import {
+  acma_cache_dir,
   events_from_cache,
   list_acma_cache,
+  load_cache,
   save_cache,
 } from "./acma-cache.ts";
 import type { AcmaCacheData } from "./acma-types.ts";
@@ -167,6 +169,95 @@ Deno.test("acma-cache: list_acma_cache surfaces corrupt files", () => {
     const [entry] = list_acma_cache(dir);
     assertEquals(entry.valid, false);
     assertEquals(entry.error?.includes("not valid JSON"), true);
+  } finally {
+    Deno.removeSync(dir, { recursive: true });
+  }
+});
+
+Deno.test("acma-cache: acma_cache_dir honors env precedence", () => {
+  const env_of = (values: Record<string, string>) => ({
+    get: (key: string) => values[key],
+  });
+  assertEquals(
+    acma_cache_dir(env_of({
+      XDG_CACHE_HOME: "/xdg",
+      LOCALAPPDATA: "/local",
+      HOME: "/home",
+    })),
+    "/xdg/banq-cli/acma",
+  );
+  assertEquals(
+    acma_cache_dir(env_of({
+      LOCALAPPDATA: "/local",
+      HOME: "/home",
+    })),
+    "/local/banq-cli/acma",
+  );
+  assertEquals(
+    acma_cache_dir(env_of({ HOME: "/home" })),
+    "/home/.cache/banq-cli/acma",
+  );
+  assertEquals(
+    acma_cache_dir(env_of({})),
+    "./.cache/banq-cli/acma",
+  );
+});
+
+Deno.test("acma-cache: save_cache roundtrips, overwrites and leaves no temp files", () => {
+  const dir = Deno.makeTempDirSync();
+  try {
+    const acma = "0x1111111111111111111111111111111111111111";
+    save_cache(43113, acma, 10, 20, [{
+      block: 15,
+      logIndex: 0,
+      txHash: "0xabc",
+      kind: "labeled",
+      roleId: 99n,
+      label: "ROLE_99",
+    }], dir);
+    const first = load_cache(43113, acma, dir);
+    assertEquals(first?.fromBlock, 10);
+    assertEquals(first?.toBlock, 20);
+    assertEquals(first?.chainId, 43113);
+    assertEquals(first?.acma, acma);
+    assertEquals(first?.events.length, 1);
+    const first_events = events_from_cache(first!);
+    assertEquals(first_events[0].kind, "labeled");
+    assertEquals(first_events[0].roleId, 99n);
+    assertEquals(first_events[0].label, "ROLE_99");
+
+    save_cache(43113, acma, 10, 30, [{
+      block: 25,
+      logIndex: 0,
+      txHash: "0xdef",
+      kind: "labeled",
+      roleId: 100n,
+      label: "ROLE_100",
+    }], dir);
+    const second = load_cache(43113, acma, dir);
+    assertEquals(second?.fromBlock, 10);
+    assertEquals(second?.toBlock, 30);
+    assertEquals(second?.events.length, 1);
+    const files = [...Deno.readDirSync(dir)].map((entry) => entry.name);
+    assertEquals(files, [`43113-${acma}.json`]);
+  } finally {
+    Deno.removeSync(dir, { recursive: true });
+  }
+});
+
+Deno.test("acma-cache: load_cache rejects missing, corrupt and mismatched files", () => {
+  const dir = Deno.makeTempDirSync();
+  try {
+    const acma = "0x1111111111111111111111111111111111111111";
+    const other = "0x2222222222222222222222222222222222222222";
+    assertEquals(load_cache(43113, acma, dir), null);
+
+    save_cache(43113, acma, 10, 20, [], dir);
+    assertEquals(load_cache(43114, acma, dir), null);
+    assertEquals(load_cache(43113, other, dir), null);
+
+    Deno.writeTextFileSync(`${dir}/43113-${other}.json`, "{not json");
+    assertEquals(load_cache(43113, other, dir), null);
   } finally {
     Deno.removeSync(dir, { recursive: true });
   }

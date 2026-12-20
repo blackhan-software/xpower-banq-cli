@@ -24,6 +24,13 @@ Deno.test("idx status: reports provider and valid/invalid cache entries", async 
   try {
     save_cache(CHAIN_ID, addr(0x1234n), 10, 20, [], root);
     Deno.writeTextFileSync(`${root}/${CHAIN_ID}-0xbad.json`, "{oops");
+    const valid_file = `${root}/${CHAIN_ID}-${addr(0x1234n)}.json`;
+    const bad_file = `${root}/${CHAIN_ID}-0xbad.json`;
+    const valid_before = Deno.readTextFileSync(valid_file);
+    const bad_before = Deno.readTextFileSync(bad_file);
+    const listing_before = [...Deno.readDirSync(root)]
+      .map((entry) => entry.name)
+      .sort();
     const provider = new FixtureProvider(fixture_handlers(), HEIGHT);
     const ctx = idx_context({
       network: "testnet",
@@ -47,6 +54,12 @@ Deno.test("idx status: reports provider and valid/invalid cache entries", async 
     assertEquals(data.state_scope, "disk-cache-and-rpc");
     assertEquals(result.text.includes("1 valid, 1 invalid"), true);
     assertEquals(result.text.includes("INVALID"), true);
+    assertEquals(Deno.readTextFileSync(valid_file), valid_before);
+    assertEquals(Deno.readTextFileSync(bad_file), bad_before);
+    assertEquals(
+      [...Deno.readDirSync(root)].map((entry) => entry.name).sort(),
+      listing_before,
+    );
   } finally {
     Deno.removeSync(root, { recursive: true });
   }
