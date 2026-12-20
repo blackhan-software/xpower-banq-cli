@@ -3,6 +3,7 @@ import { ethers } from "ethers";
 import type { RunVersion } from "../arg/types.ts";
 import {
   decode_event_log,
+  type DecodedEvent,
   event_definition,
   EVENT_TYPES,
   type EventDefinition,
@@ -12,7 +13,7 @@ import {
   type EventScanGroup,
   scan_events,
 } from "../contract/events/event-scan.ts";
-import { McpError } from "../banq-mcp/mcp-errors.ts";
+import type { McpError } from "../banq-mcp/mcp-errors.ts";
 import {
   decode_cursor,
   encode_cursor,
@@ -21,7 +22,10 @@ import {
 } from "../banq-mcp/mcp-event-cursor.ts";
 import type { ResolvedEventContract } from "../banq-mcp/mcp-events.ts";
 import { ADDRESS_RX } from "../function/validation.ts";
-import type { McpContext, ToolOutput } from "./types.ts";
+import { define_tool } from "./tool/define.ts";
+import { tool_error } from "./prompts/errors.ts";
+import { render_get_events } from "./prompts/summary.ts";
+import type { McpContext } from "./types.ts";
 
 const TOOL_TIMEOUT_MS = 20_000;
 const DISCOVERY_BUDGET_MS = 8_000;
@@ -44,28 +48,42 @@ export type GetEventsArgs = {
   cursor?: string;
 };
 
+type EventRequest = {
+  query: NormalizedEventQuery;
+  anchor: EventCursorPayload["anchor"];
+  position: EventCursorPayload["position"];
+};
+
+type EventGroups = {
+  groups: EventScanGroup[];
+  by_address: Map<string, ResolvedEventContract>;
+};
+
+type ContractBatch = {
+  family: ResolvedEventContract["family"];
+  run: ResolvedEventContract["run"];
+  contracts: ResolvedEventContract[];
+};
+
 function parse_time(value: string, name: string): number {
   if (!RFC3339.test(value)) {
-    throw new McpError(
-      "invalid_argument",
-      `${name} must be an RFC 3339 timestamp with a timezone`,
-    );
+    throw tool_error("invalid_argument", "timestamp_format", { name });
   }
   const parsed = Date.parse(value);
   if (!Number.isFinite(parsed)) {
-    throw new McpError("invalid_argument", `${name} is not a valid timestamp`);
+    throw tool_error("invalid_argument", "timestamp_invalid", { name });
   }
   return parsed;
 }
 
 function address_arg(value: string, name: string): string {
   if (!ADDRESS_RX.test(value)) {
-    throw new McpError("invalid_argument", `${name} must be an EVM address`);
+    throw tool_error("invalid_argument", "address_not_evm", { name });
   }
   try {
     return ethers.getAddress(value);
   } catch {
-    throw new McpError("invalid_argument", `${name} is not a valid address`);
+    throw tool_error("invalid_argument", "address_invalid", { name });
   }
 }
 
@@ -76,10 +94,10 @@ async function token_arg(ctx: McpContext, value: string): Promise<string> {
   const address = reg.tokens.get(wanted.toUpperCase());
   if (address === undefined) {
     const valid = [...reg.tokens.keys()].sort().join(", ");
-    throw new McpError(
-      "invalid_argument",
-      `unknown token: ${value} (valid: ${valid})`,
-    );
+    throw tool_error("invalid_argument", "unknown_token", {
+      token: value,
+      valid,
+    });
   }
   return ethers.getAddress(ethers.hexlify(ethers.toBeHex(address, 20)));
 }
@@ -87,7 +105,7 @@ async function token_arg(ctx: McpContext, value: string): Promise<string> {
 function normalize_types(value: string[] | undefined): string[] {
   if (value === undefined) return [...EVENT_TYPES];
   if (value.length === 0) {
-    throw new McpError("invalid_argument", "types must not be empty");
+    throw tool_error("invalid_argument", "types_empty", {});
   }
   return [...new Set(value)];
 }
@@ -144,35 +162,65 @@ async function new_query(
   };
 }
 
+function add_contract_to_batch(
+  batches: Map<string, ContractBatch>,
+  contract: ResolvedEventContract,
+): void {
+  const key = `${contract.family}:${contract.run}`;
+  const batch = batches.get(key);
+  if (batch === undefined) {
+    batches.set(key, {
+      family: contract.family,
+      run: contract.run,
+      contracts: [contract],
+    });
+  } else {
+    batch.contracts.push(contract);
+  }
+}
+
+function event_matches_query(
+  ctx: McpContext,
+  query: NormalizedEventQuery,
+  by_address: Map<string, ResolvedEventContract>,
+  event: DecodedEvent,
+): boolean {
+  const definition: EventDefinition | undefined = event_definition(
+    event.type,
+  );
+  if (definition === undefined) return false;
+  if (query.user !== undefined) {
+    const matched = Object.values(event.participants).some((participant) =>
+      participant.toLowerCase() === query.user!.toLowerCase()
+    );
+    if (!matched) return false;
+  }
+  if (query.token !== undefined) {
+    const contract = by_address.get(event.contract.toLowerCase());
+    if (contract === undefined) return false;
+    const market = ctx.events.market_token_of(event, contract);
+    if (
+      market === null ||
+      market.toLowerCase() !== query.token.toLowerCase()
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function make_groups(
   ctx: McpContext,
   contracts: ResolvedEventContract[],
   query: NormalizedEventQuery,
-): {
-  groups: EventScanGroup[];
-  by_address: Map<string, ResolvedEventContract>;
-} {
-  const batches = new Map<string, {
-    family: ResolvedEventContract["family"];
-    run: ResolvedEventContract["run"];
-    contracts: ResolvedEventContract[];
-  }>();
+): EventGroups {
+  const batches = new Map<string, ContractBatch>();
   const by_address = new Map<string, ResolvedEventContract>();
   for (const contract of contracts) {
     const topics = topics_for(query.types, contract.family, contract.run);
     if (topics.length === 0) continue;
     by_address.set(contract.address.toLowerCase(), contract);
-    const key = `${contract.family}:${contract.run}`;
-    const batch = batches.get(key);
-    if (batch === undefined) {
-      batches.set(key, {
-        family: contract.family,
-        run: contract.run,
-        contracts: [contract],
-      });
-    } else {
-      batch.contracts.push(contract);
-    }
+    add_contract_to_batch(batches, contract);
   }
 
   const groups: EventScanGroup[] = [];
@@ -190,30 +238,7 @@ function make_groups(
         if (contract === undefined) return { matched: false };
         return decode_event_log(log, contract.family, contract.run);
       },
-      accept: (event) => {
-        const definition: EventDefinition | undefined = event_definition(
-          event.type,
-        );
-        if (definition === undefined) return false;
-        if (query.user !== undefined) {
-          const matched = Object.values(event.participants).some((
-            participant,
-          ) => participant.toLowerCase() === query.user!.toLowerCase());
-          if (!matched) return false;
-        }
-        if (query.token !== undefined) {
-          const contract = by_address.get(event.contract.toLowerCase());
-          if (contract === undefined) return false;
-          const market = ctx.events.market_token_of(event, contract);
-          if (
-            market === null ||
-            market.toLowerCase() !== query.token.toLowerCase()
-          ) {
-            return false;
-          }
-        }
-        return true;
-      },
+      accept: (event) => event_matches_query(ctx, query, by_address, event),
     });
   }
   return { groups, by_address };
@@ -222,14 +247,14 @@ function make_groups(
 function timeout_after<T>(
   promise: Promise<T>,
   ms: number,
-  message: string,
+  make_error: () => McpError,
 ): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([
     promise,
     new Promise<never>((_, reject) => {
       timer = setTimeout(
-        () => reject(new McpError("timeout", message)),
+        () => reject(make_error()),
         Math.max(1, ms),
       );
     }),
@@ -238,30 +263,146 @@ function timeout_after<T>(
   });
 }
 
-function summary_text(
-  returned: number,
-  complete: boolean,
-  range_defaulted: boolean,
-  failures: number,
-): string {
-  const scope = range_defaulted ? " within the default last 7 days" : "";
-  let text = returned === 0
-    ? complete
-      ? `No matching events${scope}.`
-      : `No matching events in the scanned portion${scope}; continue with next_cursor.`
-    : `Returned ${returned} event${returned === 1 ? "" : "s"}${scope}.`;
-  if (!complete && returned > 0) {
-    text += " More history remains; use next_cursor.";
+async function resolve_event_request(
+  ctx: McpContext,
+  args: GetEventsArgs,
+): Promise<EventRequest> {
+  if (args.cursor !== undefined) {
+    if (query_has_other_args(args)) {
+      throw tool_error("invalid_argument", "cursor_exclusive", {});
+    }
+    const decoded = decode_cursor(args.cursor, ctx.chain_id);
+    await timeout_after(
+      ctx.events.verify_anchor(
+        decoded.anchor.block,
+        decoded.anchor.hash,
+      ),
+      DISCOVERY_BUDGET_MS,
+      () => tool_error("timeout", "timeout_anchor_verification", {}),
+    );
+    return {
+      query: decoded.query,
+      anchor: decoded.anchor,
+      position: decoded.position,
+    };
   }
-  if (complete && range_defaulted) {
-    text += " Older history requires an explicit from or from_block.";
+  const default_lower = args.from === undefined &&
+    args.from_block === undefined;
+  const created = await timeout_after(
+    new_query(ctx, args),
+    ctx.events.range_resolution_ms,
+    () =>
+      default_lower
+        ? tool_error(
+          "timeout",
+          "timeout_default_range_resolution",
+          {},
+        )
+        : tool_error("timeout", "timeout_time_range_resolution", {}),
+  );
+  const position = created.query.order === "desc"
+    ? { block: created.query.to_block }
+    : { block: created.query.from_block };
+  return {
+    query: created.query,
+    anchor: created.anchor,
+    position,
+  };
+}
+
+async function resolve_event_groups(
+  ctx: McpContext,
+  query: NormalizedEventQuery,
+): Promise<EventGroups> {
+  const contracts = await timeout_after(
+    ctx.events.contracts_for(query.types, {
+      pool: query.pool,
+      run: query.run,
+    }),
+    DISCOVERY_BUDGET_MS,
+    () => tool_error("timeout", "timeout_contract_lookup", {}),
+  );
+  if (contracts.length === 0) {
+    throw tool_error("not_found", "events_no_contracts", {
+      pool: query.pool,
+      run: query.run,
+    });
   }
-  if (failures > 0) {
-    text += ` ${failures} matched log${
-      failures === 1 ? "" : "s"
-    } could not be decoded.`;
+
+  const relevant = query.token === undefined
+    ? contracts
+    : contracts.filter((contract) => {
+      if (contract.family === "pool") return true;
+      const market = contract.family === "position"
+        ? contract.market_token
+        : contract.asset;
+      return market?.toLowerCase() === query.token!.toLowerCase();
+    });
+  const { groups, by_address } = make_groups(ctx, relevant, query);
+  if (groups.length === 0) {
+    throw tool_error("not_found", "events_no_contract_types", {});
   }
-  return text;
+  return { groups, by_address };
+}
+
+async function build_events_response(
+  ctx: McpContext,
+  query: NormalizedEventQuery,
+  anchor: EventCursorPayload["anchor"],
+  scan: Awaited<ReturnType<typeof scan_events>>,
+  events: Awaited<ReturnType<McpContext["events"]["enrich_page"]>>,
+) {
+  const next_cursor = scan.next === null ? null : encode_cursor({
+    v: 1,
+    chain_id: ctx.chain_id,
+    query,
+    anchor,
+    position: scan.next,
+  });
+
+  const from_block = await ctx.events.read_block(query.from_block);
+  const to_block = await ctx.events.read_block(query.to_block);
+  const complete = scan.next === null;
+  const query_echo = {
+    types: query.types,
+    pool: query.pool ?? null,
+    token: query.token ?? null,
+    user: query.user ?? null,
+    run: query.run ?? null,
+    order: query.order,
+    limit: query.limit,
+    from_block: query.from_block,
+    to_block: query.to_block,
+    range_defaulted: query.range_defaulted,
+  };
+
+  return {
+    chain_id: ctx.chain_id,
+    query: query_echo,
+    range: {
+      from_block: query.from_block,
+      to_block: query.to_block,
+      from_block_time: new Date(from_block.timestamp * 1000).toISOString(),
+      to_block_time: new Date(to_block.timestamp * 1000).toISOString(),
+      anchor_block: anchor.block,
+      anchor_hash: anchor.hash,
+      defaulted: query.range_defaulted,
+    },
+    events,
+    page: {
+      returned: events.length,
+      limit: query.limit,
+      next_cursor,
+    },
+    scan: {
+      complete,
+      stopped_by: scan.stopped,
+      chunks: scan.chunks,
+      scanned_from_block: scan.scanned_from,
+      scanned_to_block: scan.scanned_to,
+      decode_failures: scan.decode_failures,
+    },
+  };
 }
 
 /**
@@ -270,93 +411,22 @@ function summary_text(
 export async function get_events(
   ctx: McpContext,
   args: GetEventsArgs,
-): Promise<ToolOutput> {
+) {
   return await ctx.call(async () => {
     ctx.holders_index.pause();
     ctx.roles_index.pause();
     try {
       const started = ctx.events.now();
-      let query: NormalizedEventQuery;
-      let anchor: EventCursorPayload["anchor"];
-      let position: EventCursorPayload["position"];
-
-      if (args.cursor !== undefined) {
-        if (query_has_other_args(args)) {
-          throw new McpError(
-            "invalid_argument",
-            "cursor is exclusive; do not combine it with query arguments",
-          );
-        }
-        const decoded = decode_cursor(args.cursor, ctx.chain_id);
-        await timeout_after(
-          ctx.events.verify_anchor(
-            decoded.anchor.block,
-            decoded.anchor.hash,
-          ),
-          DISCOVERY_BUDGET_MS,
-          "anchor verification exceeded the event budget",
-        );
-        query = decoded.query;
-        anchor = decoded.anchor;
-        position = decoded.position;
-      } else {
-        const default_lower = args.from === undefined &&
-          args.from_block === undefined;
-        const created = await timeout_after(
-          new_query(ctx, args),
-          ctx.events.range_resolution_ms,
-          default_lower
-            ? "default event range resolution timed out before scanning; retry the query"
-            : "time range resolution exceeded the event budget; narrow the time range or use explicit block bounds",
-        );
-        query = created.query;
-        anchor = created.anchor;
-        position = query.order === "desc"
-          ? { block: query.to_block }
-          : { block: query.from_block };
-      }
-
-      const contracts = await timeout_after(
-        ctx.events.contracts_for(query.types, {
-          pool: query.pool,
-          run: query.run,
-        }),
-        DISCOVERY_BUDGET_MS,
-        "contract lookup exceeded the event budget; narrow pool, run, or types",
+      const { query, anchor, position } = await resolve_event_request(
+        ctx,
+        args,
       );
-      if (contracts.length === 0) {
-        throw new McpError(
-          "not_found",
-          `no historical contracts match${
-            query.pool === undefined ? "" : ` pool ${query.pool}`
-          }${query.run === undefined ? "" : ` run ${query.run}`}`,
-        );
-      }
-
-      const relevant = query.token === undefined
-        ? contracts
-        : contracts.filter((contract) => {
-          if (contract.family === "pool") return true;
-          const market = contract.family === "position"
-            ? contract.market_token
-            : contract.asset;
-          return market?.toLowerCase() === query.token!.toLowerCase();
-        });
-      const { groups, by_address } = make_groups(ctx, relevant, query);
-      if (groups.length === 0) {
-        throw new McpError(
-          "not_found",
-          "no historical contracts implement the selected event types",
-        );
-      }
+      const { groups, by_address } = await resolve_event_groups(ctx, query);
 
       const remaining_scan = TOOL_TIMEOUT_MS - ENRICH_RESERVE_MS -
         (ctx.events.now() - started);
       if (remaining_scan <= 0) {
-        throw new McpError(
-          "timeout",
-          "event budget exhausted before scanning; narrow pool, run, or types",
-        );
+        throw tool_error("timeout", "timeout_budget_exhausted", {});
       }
       const scan = await scan_events({
         provider: ctx.provider,
@@ -379,71 +449,17 @@ export async function get_events(
       const events = await timeout_after(
         ctx.events.enrich_page(scan.hits, by_address),
         Math.max(1, remaining_enrich),
-        "event enrichment exceeded the tool budget",
+        () => tool_error("timeout", "timeout_enrichment", {}),
       );
-      const next_cursor = scan.next === null ? null : encode_cursor({
-        v: 1,
-        chain_id: ctx.chain_id,
-        query,
-        anchor,
-        position: scan.next,
-      });
-
-      const from_block = await ctx.events.read_block(query.from_block);
-      const to_block = await ctx.events.read_block(query.to_block);
-      const complete = scan.next === null;
-      const query_echo: Record<string, unknown> = {
-        types: query.types,
-        pool: query.pool ?? null,
-        token: query.token ?? null,
-        user: query.user ?? null,
-        run: query.run ?? null,
-        order: query.order,
-        limit: query.limit,
-        from_block: query.from_block,
-        to_block: query.to_block,
-        range_defaulted: query.range_defaulted,
-      };
-
-      return {
-        text: summary_text(
-          events.length,
-          complete,
-          query.range_defaulted,
-          scan.decode_failures,
-        ),
-        structured: {
-          chain_id: ctx.chain_id,
-          query: query_echo,
-          range: {
-            from_block: query.from_block,
-            to_block: query.to_block,
-            from_block_time: new Date(from_block.timestamp * 1000)
-              .toISOString(),
-            to_block_time: new Date(to_block.timestamp * 1000).toISOString(),
-            anchor_block: anchor.block,
-            anchor_hash: anchor.hash,
-            defaulted: query.range_defaulted,
-          },
-          events,
-          page: {
-            returned: events.length,
-            limit: query.limit,
-            next_cursor,
-          },
-          scan: {
-            complete,
-            stopped_by: scan.stopped,
-            chunks: scan.chunks,
-            scanned_from_block: scan.scanned_from,
-            scanned_to_block: scan.scanned_to,
-            decode_failures: scan.decode_failures,
-          },
-        },
-      };
+      return await build_events_response(ctx, query, anchor, scan, events);
     } finally {
       ctx.roles_index.resume();
       ctx.holders_index.resume();
     }
   }, TOOL_TIMEOUT_MS);
 }
+
+export const get_events_tool = define_tool({
+  run: get_events,
+  render: render_get_events,
+});

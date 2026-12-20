@@ -8,7 +8,12 @@ import {
   ORACLE_NAME_RX,
   POOL_NAME_RX,
 } from "../../function/validation.ts";
-import { error_message, error_reason } from "../../banq-mcp/mcp-errors.ts";
+import {
+  clip_message,
+  error_message,
+  error_reason,
+} from "../../banq-mcp/mcp-errors.ts";
+import { render_tool_error, ToolError } from "../prompts/errors.ts";
 
 /** A tool's machine result plus a human summary. */
 export type ToolOutput = {
@@ -116,6 +121,9 @@ export async function respond(
   try {
     return ok(await fn());
   } catch (e) {
-    return fail(error_reason(e), error_message(e));
+    const message = e instanceof ToolError
+      ? clip_message(render_tool_error(e))
+      : error_message(e);
+    return fail(error_reason(e), message);
   }
 }

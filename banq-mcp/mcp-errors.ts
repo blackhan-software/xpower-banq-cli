@@ -48,6 +48,10 @@ export function error_message(e: unknown): string {
   return clip(e instanceof Error ? e.message : String(e));
 }
 
+export function clip_message(message: string): string {
+  return clip(message);
+}
+
 function clip(message: string): string {
   if (message.length <= MAX_ERROR_CHARS) return message;
   return `${message.slice(0, MAX_ERROR_CHARS - 1)}…`;

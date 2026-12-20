@@ -4,14 +4,16 @@ import { cap_of, hex } from "./tool/amounts.ts";
 import { pool_contract } from "./tool/contracts.ts";
 import { all_pools } from "./tool/pool.ts";
 import { decimals_of, symbol_of } from "./tool/token.ts";
-import type { McpContext, ToolOutput } from "./types.ts";
+import { define_tool } from "./tool/define.ts";
+import { render_list_pools } from "./prompts/summary.ts";
+import type { McpContext } from "./types.ts";
 
 const AGGREGATE_TIMEOUT_MS = 30_000;
 
 /**
  * `list_pools` — configured pools with tokens, oracle and caps.
  */
-export async function list_pools(ctx: McpContext): Promise<ToolOutput> {
+export async function list_pools(ctx: McpContext) {
   const reg = await ctx.registry();
   const pools = await all_pools(ctx);
   const block_number = await ctx.provider.getBlockNumber();
@@ -53,16 +55,16 @@ export async function list_pools(ctx: McpContext): Promise<ToolOutput> {
       ),
     AGGREGATE_TIMEOUT_MS,
   );
-  const text = `${rows.length} pool(s) at block ${block_number}: ${
-    rows.map((p) => p.pool).join(", ")
-  }`;
-  return {
-    text,
-    structured: {
-      chain_id: ctx.chain_id,
-      run: ctx.run,
-      block_number,
-      pools: rows,
-    },
+  const structured = {
+    chain_id: ctx.chain_id,
+    run: ctx.run,
+    block_number,
+    pools: rows,
   };
+  return structured;
 }
+
+export const list_pools_tool = define_tool({
+  run: list_pools,
+  render: render_list_pools,
+});

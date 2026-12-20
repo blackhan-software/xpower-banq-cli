@@ -1,5 +1,5 @@
 import type { Registry } from "../../env/registry.ts";
-import { McpError } from "../../banq-mcp/mcp-errors.ts";
+import { tool_error } from "../prompts/errors.ts";
 import type { McpContext, PoolRef } from "../types.ts";
 import { pool_contract } from "./contracts.ts";
 import { AGGREGATE_CONCURRENCY, map_limit } from "./concurrency.ts";
@@ -28,12 +28,28 @@ export async function resolve_pool(
   const address = reg.pools.get(key);
   if (address === undefined) {
     const valid = [...reg.pools.keys()].sort().join(", ");
-    throw new McpError(
-      "invalid_argument",
-      `unknown pool: ${name} (valid: ${valid})`,
-    );
+    throw tool_error("invalid_argument", "unknown_pool", {
+      pool: name,
+      valid,
+    });
   }
   return { name: key, address };
+}
+
+/**
+ * Resolve the pool scope used by aggregate tools.
+ *
+ * @returns one pool when `name` is provided, otherwise every configured pool
+ * with `aggregate: true`
+ */
+export async function resolve_pool_scope(
+  ctx: McpContext,
+  name?: string,
+): Promise<{ pools: PoolRef[]; aggregate: boolean }> {
+  if (name !== undefined && name !== "") {
+    return { pools: [await resolve_pool(ctx, name)], aggregate: false };
+  }
+  return { pools: await all_pools(ctx), aggregate: true };
 }
 
 /**
@@ -51,23 +67,20 @@ export async function resolve_pool_token(
   if (/^0x[0-9a-fA-F]{40}$/.test(wanted)) {
     const address = BigInt(wanted);
     if (!tokens.some((t) => t === address)) {
-      throw new McpError(
-        "invalid_argument",
-        `token ${wanted} is not in this pool (valid: ${await symbols_of(
-          ctx,
-          tokens,
-        )})`,
-      );
+      throw tool_error("invalid_argument", "token_not_in_pool", {
+        token: wanted,
+        valid: await symbols_of(ctx, tokens),
+      });
     }
     return address;
   }
   const symbol = wanted.toUpperCase();
   const address = reg.tokens.get(symbol);
   if (address === undefined || !tokens.some((t) => t === address)) {
-    throw new McpError(
-      "invalid_argument",
-      `unknown token: ${arg} (valid: ${await symbols_of(ctx, tokens)})`,
-    );
+    throw tool_error("invalid_argument", "unknown_token", {
+      token: arg,
+      valid: await symbols_of(ctx, tokens),
+    });
   }
   return address;
 }
@@ -113,12 +126,10 @@ export async function select_pool_tokens(
     .filter((row) => row.matched)
     .map(({ pool, tokens }) => ({ pool, tokens }));
   if (token_arg !== undefined && out.length === 0) {
-    throw new McpError(
-      "invalid_argument",
-      `unknown token: ${token_arg} (valid: ${
-        [...valid_symbols].sort().join(", ")
-      })`,
-    );
+    throw tool_error("invalid_argument", "unknown_token", {
+      token: token_arg,
+      valid: [...valid_symbols].sort().join(", "),
+    });
   }
   return out;
 }

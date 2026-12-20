@@ -6,13 +6,10 @@ import {
   read_retwap_sample,
   stale_of as read_stale_of,
 } from "../contract/read/oracle.ts";
-import {
-  error_message,
-  error_reason,
-  McpError,
-} from "../banq-mcp/mcp-errors.ts";
+import { tool_error } from "./prompts/errors.ts";
 import { amount_of, iso_of, sanitize } from "./tool/amounts.ts";
 import { feed_contract } from "./tool/contracts.ts";
+import { error_parts } from "./tool/results.ts";
 import type { Amount, McpContext } from "./types.ts";
 
 export type DirectionFailure = {
@@ -64,10 +61,7 @@ export async function stale_of(
 ): Promise<boolean> {
   const stale = await read_stale_of(O, ctx.run, source, target);
   if (stale === null) {
-    throw new McpError(
-      "unavailable_on_run",
-      "stale() is unavailable on v11a",
-    );
+    throw tool_error("unavailable_on_run", "stale_unavailable_v11a", {});
   }
   return stale;
 }
@@ -111,13 +105,14 @@ export async function sample_of(
       reason: null,
     };
   } catch (e) {
+    const { reason, error } = error_parts(e);
     return {
       sampled_at: null,
       age_seconds: null,
       pending: null,
       remaining_s: null,
-      reason: error_reason(e),
-      error: sanitize(error_message(e), 256),
+      reason,
+      error,
     };
   }
 }
@@ -127,8 +122,9 @@ export function direction_error(
   iface: ethers.Interface,
 ): DirectionFailure {
   const data = error_data(e);
+  const parts = error_parts(e);
   let error: string | null = null;
-  let message = error_message(e);
+  let message = parts.error;
   if (data !== null) {
     try {
       const parsed = iface.parseError(data);
@@ -141,7 +137,7 @@ export function direction_error(
     }
   }
   return {
-    reason: error_reason(e),
+    reason: parts.reason,
     message: sanitize(message, 256),
     error,
     selector: data !== null && data.length >= 10 ? data.slice(0, 10) : null,
@@ -169,113 +165,116 @@ export function error_data(e: unknown): string | null {
   return null;
 }
 
-export async function feed_of(
-  ctx: McpContext,
-  O: ethers.Contract,
-  source: string,
-  target: string,
-  amount: bigint,
-  target_decimals: number,
-): Promise<FeedInfo> {
-  let result: ethers.Result;
-  try {
-    result = await O.getFeed(source, target) as ethers.Result;
-  } catch (e) {
-    const msg = sanitize(error_message(e), 256);
-    return {
-      address: null,
-      updated_at: null,
-      age_seconds: null,
-      answer: null,
-      reason: "feed_unavailable",
-      error: msg,
-      delta_s: null,
-      bid: null,
-      ask: null,
-      mid: null,
-      spread_bps: null,
-      quote_reason: "feed_unavailable",
-      quote_error: msg,
-    };
-  }
+function feed_failure(
+  reason: string,
+  error: string | undefined,
+  delta_s: number | null = null,
+): FeedInfo {
+  return {
+    address: null,
+    updated_at: null,
+    age_seconds: null,
+    answer: null,
+    reason,
+    ...(error === undefined ? {} : { error }),
+    delta_s,
+    bid: null,
+    ask: null,
+    mid: null,
+    spread_bps: null,
+    quote_reason: reason,
+    ...(error === undefined ? {} : { quote_error: error }),
+  };
+}
+
+type FeedAddressResult =
+  | { ok: true; address: string; delta_s: number | null }
+  | { ok: false; info: FeedInfo };
+
+function resolve_feed_address(result: ethers.Result): FeedAddressResult {
   const raw_address = String(result[0] ?? "");
   const delta_s = result[1] === undefined || result[1] === null
     ? null
     : Number(result[1]);
   if (/^0x0{40}$/i.test(raw_address)) {
     return {
-      address: null,
-      updated_at: null,
-      age_seconds: null,
-      answer: null,
-      reason: "no_feed",
-      delta_s,
-      bid: null,
-      ask: null,
-      mid: null,
-      spread_bps: null,
-      quote_reason: "no_feed",
+      ok: false,
+      info: feed_failure("no_feed", undefined, delta_s),
     };
   }
-  let address: string;
   try {
-    address = ethers.getAddress(raw_address);
-  } catch (e) {
-    const msg = sanitize(error_message(e), 256);
     return {
-      address: null,
-      updated_at: null,
-      age_seconds: null,
-      answer: null,
-      reason: "invalid_feed_address",
-      error: msg,
+      ok: true,
+      address: ethers.getAddress(raw_address),
       delta_s,
-      bid: null,
-      ask: null,
-      mid: null,
-      spread_bps: null,
-      quote_reason: "invalid_feed_address",
-      quote_error: msg,
+    };
+  } catch (e) {
+    return {
+      ok: false,
+      info: feed_failure("invalid_feed_address", error_parts(e).error, delta_s),
     };
   }
+}
 
-  const F = feed_contract(ctx, address);
-  const AGG = aggregator_contract(ctx.provider, address);
-  const [quote_res, cum_res, agg_res] = await Promise.allSettled([
-    F.getQuotes(amount) as Promise<ethers.Result>,
-    F.getCumulative() as Promise<ethers.Result>,
-    AGG.latestRoundData() as Promise<ethers.Result>,
-  ]);
+type QuoteMetrics = {
+  bid: Amount | null;
+  ask: Amount | null;
+  mid: Amount | null;
+  spread_bps: number | null;
+  quote_reason: string | null;
+  quote_error: string | null;
+};
 
-  let bid: Amount | null = null;
-  let ask: Amount | null = null;
-  let mid: Amount | null = null;
-  let spread_bps: number | null = null;
-  let quote_reason: string | null = null;
-  let quote_error: string | null = null;
-  if (quote_res.status === "fulfilled") {
-    try {
-      const b = BigInt(quote_res.value[0] ?? 0n);
-      const a = BigInt(quote_res.value[1] ?? 0n);
-      const m = (b + a) / 2n;
-      bid = amount_of(b, target_decimals);
-      ask = amount_of(a, target_decimals);
-      mid = amount_of(m, target_decimals);
-      spread_bps = m > 0n ? Number((a - b) * 10_000n / m) : null;
-    } catch (e) {
-      quote_reason = error_reason(e);
-      quote_error = sanitize(error_message(e), 256);
-    }
-  } else {
-    quote_reason = error_reason(quote_res.reason);
-    quote_error = sanitize(error_message(quote_res.reason), 256);
+function quote_metrics(
+  quote_res: PromiseSettledResult<ethers.Result>,
+  target_decimals: number,
+): QuoteMetrics {
+  const empty: QuoteMetrics = {
+    bid: null,
+    ask: null,
+    mid: null,
+    spread_bps: null,
+    quote_reason: null,
+    quote_error: null,
+  };
+  if (quote_res.status === "rejected") {
+    const { reason, error } = error_parts(quote_res.reason);
+    return { ...empty, quote_reason: reason, quote_error: error };
   }
+  try {
+    const b = BigInt(quote_res.value[0] ?? 0n);
+    const a = BigInt(quote_res.value[1] ?? 0n);
+    const m = (b + a) / 2n;
+    return {
+      bid: amount_of(b, target_decimals),
+      ask: amount_of(a, target_decimals),
+      mid: amount_of(m, target_decimals),
+      spread_bps: m > 0n ? Number((a - b) * 10_000n / m) : null,
+      quote_reason: null,
+      quote_error: null,
+    };
+  } catch (e) {
+    const { reason, error } = error_parts(e);
+    return { ...empty, quote_reason: reason, quote_error: error };
+  }
+}
 
-  const now = Math.floor(Date.now() / 1000);
+type FeedTimestamp = {
+  updated_at: string | null;
+  age_seconds: number | null;
+  answer: string | null;
+  reason: string | null;
+  error?: string;
+};
+
+function feed_timestamp(
+  cum_res: PromiseSettledResult<ethers.Result>,
+  agg_res: PromiseSettledResult<ethers.Result>,
+  now: number,
+): FeedTimestamp {
   let updated_at: string | null = null;
   let age_seconds: number | null = null;
   let answer: string | null = null;
-  let error: string | null = null;
   if (cum_res.status === "fulfilled") {
     const stamp = BigInt(cum_res.value[1] ?? 0n);
     updated_at = iso_of(stamp);
@@ -294,27 +293,64 @@ export async function feed_of(
     }
   }
   const reason = updated_at === null ? "timestamp_unavailable" : null;
+  let error: string | undefined;
   if (reason !== null) {
     const msg = cum_res.status === "rejected"
-      ? error_message(cum_res.reason)
+      ? error_parts(cum_res.reason).error
       : agg_res.status === "rejected"
-      ? error_message(agg_res.reason)
+      ? error_parts(agg_res.reason).error
       : null;
     if (msg !== null) error = sanitize(msg, 256);
   }
   return {
-    address,
     updated_at,
     age_seconds,
     answer,
     reason,
-    ...(error === null ? {} : { error }),
-    delta_s,
-    bid,
-    ask,
-    mid,
-    spread_bps,
-    quote_reason,
-    ...(quote_error === null ? {} : { quote_error }),
+    ...(error === undefined ? {} : { error }),
+  };
+}
+
+export async function feed_of(
+  ctx: McpContext,
+  O: ethers.Contract,
+  source: string,
+  target: string,
+  amount: bigint,
+  target_decimals: number,
+): Promise<FeedInfo> {
+  let result: ethers.Result;
+  try {
+    result = await O.getFeed(source, target) as ethers.Result;
+  } catch (e) {
+    return feed_failure("feed_unavailable", error_parts(e).error);
+  }
+  const resolved = resolve_feed_address(result);
+  if (!resolved.ok) return resolved.info;
+
+  const F = feed_contract(ctx, resolved.address);
+  const AGG = aggregator_contract(ctx.provider, resolved.address);
+  const [quote_res, cum_res, agg_res] = await Promise.allSettled([
+    F.getQuotes(amount) as Promise<ethers.Result>,
+    F.getCumulative() as Promise<ethers.Result>,
+    AGG.latestRoundData() as Promise<ethers.Result>,
+  ]);
+  const quote = quote_metrics(quote_res, target_decimals);
+  const now = Math.floor(Date.now() / 1000);
+  const timestamp = feed_timestamp(cum_res, agg_res, now);
+  return {
+    address: resolved.address,
+    updated_at: timestamp.updated_at,
+    age_seconds: timestamp.age_seconds,
+    answer: timestamp.answer,
+    reason: timestamp.reason,
+    ...(timestamp.error === undefined ? {} : { error: timestamp.error }),
+    delta_s: resolved.delta_s,
+    bid: quote.bid,
+    ask: quote.ask,
+    mid: quote.mid,
+    spread_bps: quote.spread_bps,
+    quote_reason: quote.quote_reason,
+    ...(quote.quote_error === null ? {} : { quote_error: quote.quote_error }),
   };
 }

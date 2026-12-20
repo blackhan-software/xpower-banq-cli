@@ -10,25 +10,25 @@ import {
   ORACLE,
   ORDER,
   POOL,
-  respond,
   RUN,
   TIMESTAMP,
   TOKEN,
 } from "./tool/schema.ts";
-import { get_pow_difficulty } from "./get-pow-difficulty.ts";
-import { get_caps } from "./get-caps.ts";
-import { get_rates } from "./get-rates.ts";
-import { get_oracle } from "./get-oracle.ts";
-import { get_pool } from "./get-pool.ts";
-import { list_pools } from "./list-pools.ts";
-import { get_health } from "./get-health.ts";
-import { get_position } from "./get-position.ts";
-import { get_holders } from "./get-holders.ts";
-import { get_pool_config } from "./get-pool-config.ts";
-import { list_roles } from "./list-roles.ts";
-import { get_vault } from "./get-vault.ts";
-import { get_events, type GetEventsArgs } from "./get-events.ts";
-import { list_event_types } from "./list-event-types.ts";
+import { get_events_tool, type GetEventsArgs } from "./get-events.ts";
+import { get_pow_difficulty_tool } from "./get-pow-difficulty.ts";
+import { get_caps_tool } from "./get-caps.ts";
+import { get_rates_tool } from "./get-rates.ts";
+import { get_oracle_tool } from "./get-oracle.ts";
+import { get_pool_tool } from "./get-pool.ts";
+import { list_pools_tool } from "./list-pools.ts";
+import { get_health_tool } from "./get-health.ts";
+import { get_position_tool } from "./get-position.ts";
+import { get_holders_tool } from "./get-holders.ts";
+import { get_pool_config_tool } from "./get-pool-config.ts";
+import { list_roles_tool } from "./list-roles.ts";
+import { get_vault_tool } from "./get-vault.ts";
+import { list_event_types_tool } from "./list-event-types.ts";
+import { run_tool } from "./tool/define.ts";
 
 /** Every tool is read-only; annotations are hints, not controls. */
 const READ_ONLY = {
@@ -81,14 +81,14 @@ export function register_tools(server: McpServerType, ctx: McpContext): void {
     description:
       "List configured pools with their tokens, oracle and per-token caps.",
     annotations: READ_ONLY,
-  }, () => respond(() => list_pools(ctx)));
+  }, () => run_tool(ctx, list_pools_tool, {}));
 
   server.registerTool("get_pool", {
     description:
       "Market snapshot for one pool: caps, usage, utilization and model rates.",
     inputSchema: { pool: POOL },
     annotations: READ_ONLY,
-  }, (args: { pool: string }) => respond(() => get_pool(ctx, args)));
+  }, (args: { pool: string }) => run_tool(ctx, get_pool_tool, args));
 
   server.registerTool(
     "get_position",
@@ -99,7 +99,7 @@ export function register_tools(server: McpServerType, ctx: McpContext): void {
       annotations: READ_ONLY,
     },
     (args: { user: string; pool?: string }) =>
-      respond(() => get_position(ctx, args)),
+      run_tool(ctx, get_position_tool, args),
   );
 
   server.registerTool(
@@ -111,7 +111,7 @@ export function register_tools(server: McpServerType, ctx: McpContext): void {
       annotations: READ_ONLY,
     },
     (args: { user: string; pool?: string }) =>
-      respond(() => get_health(ctx, args)),
+      run_tool(ctx, get_health_tool, args),
   );
 
   server.registerTool(
@@ -150,7 +150,7 @@ export function register_tools(server: McpServerType, ctx: McpContext): void {
         page?: number;
         source?: "auto" | "routescan" | "rpc";
       },
-    ) => respond(() => get_holders(ctx, args)),
+    ) => run_tool(ctx, get_holders_tool, args),
   );
 
   server.registerTool(
@@ -162,7 +162,7 @@ export function register_tools(server: McpServerType, ctx: McpContext): void {
       annotations: READ_ONLY,
     },
     (args: { pool?: string; token?: string }) =>
-      respond(() => get_rates(ctx, args)),
+      run_tool(ctx, get_rates_tool, args),
   );
 
   server.registerTool(
@@ -178,7 +178,7 @@ export function register_tools(server: McpServerType, ctx: McpContext): void {
       annotations: READ_ONLY,
     },
     (args: { pool?: string; token?: string; user?: string }) =>
-      respond(() => get_caps(ctx, args)),
+      run_tool(ctx, get_caps_tool, args),
   );
 
   server.registerTool("get_oracle", {
@@ -191,7 +191,7 @@ export function register_tools(server: McpServerType, ctx: McpContext): void {
     annotations: READ_ONLY,
   }, (
     args: { pool?: string; oracle?: string; source?: string; target?: string },
-  ) => respond(() => get_oracle(ctx, args)));
+  ) => run_tool(ctx, get_oracle_tool, args));
 
   server.registerTool("get_pow_difficulty", {
     description:
@@ -215,7 +215,7 @@ export function register_tools(server: McpServerType, ctx: McpContext): void {
       amount?: string;
       partial_exp?: number;
     },
-  ) => respond(() => get_pow_difficulty(ctx, args)));
+  ) => run_tool(ctx, get_pow_difficulty_tool, args));
 
   server.registerTool("list_roles", {
     description:
@@ -241,7 +241,7 @@ export function register_tools(server: McpServerType, ctx: McpContext): void {
       to_block?: number;
       window?: number;
     },
-  ) => respond(() => list_roles(ctx, args)));
+  ) => run_tool(ctx, list_roles_tool, args));
 
   server.registerTool(
     "get_vault",
@@ -252,7 +252,7 @@ export function register_tools(server: McpServerType, ctx: McpContext): void {
       annotations: READ_ONLY,
     },
     (args: { pool?: string; token?: string }) =>
-      respond(() => get_vault(ctx, args)),
+      run_tool(ctx, get_vault_tool, args),
   );
 
   server.registerTool("get_pool_config", {
@@ -260,7 +260,7 @@ export function register_tools(server: McpServerType, ctx: McpContext): void {
       "Pool configuration snapshot: contract addresses, weights/LTV, lock bonus/malus and rate models.",
     inputSchema: { pool: POOL },
     annotations: READ_ONLY,
-  }, (args: { pool: string }) => respond(() => get_pool_config(ctx, args)));
+  }, (args: { pool: string }) => run_tool(ctx, get_pool_config_tool, args));
 
   server.registerTool(
     "get_events",
@@ -303,7 +303,7 @@ export function register_tools(server: McpServerType, ctx: McpContext): void {
       order?: string;
       limit?: number;
       cursor?: string;
-    }) => respond(() => get_events(ctx, args as GetEventsArgs)),
+    }) => run_tool(ctx, get_events_tool, args as GetEventsArgs),
   );
 
   server.registerTool("list_event_types", {
@@ -311,5 +311,5 @@ export function register_tools(server: McpServerType, ctx: McpContext): void {
       "List historical event types with their fields, amount semantics, versions and filters.",
     inputSchema: {},
     annotations: READ_ONLY,
-  }, () => respond(() => Promise.resolve(list_event_types())));
+  }, () => run_tool(ctx, list_event_types_tool, {}));
 }

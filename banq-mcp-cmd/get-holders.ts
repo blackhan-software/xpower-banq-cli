@@ -3,18 +3,18 @@ import { ethers } from "ethers";
 
 import { read_wrapper_info } from "../contract/read/wrapper.ts";
 
-import {
-  error_message,
-  error_reason,
-  McpError,
-} from "../banq-mcp/mcp-errors.ts";
+import { error_reason } from "../banq-mcp/mcp-errors.ts";
 import type { HolderIndexSnapshot } from "../banq-mcp/mcp-holders-index.ts";
 import type { HolderPage, RawHolder } from "../banq-mcp/mcp-routescan.ts";
 import { amount_of, hex, sanitize } from "./tool/amounts.ts";
+import { map_limit } from "./tool/concurrency.ts";
 import { pool_contract, position_contract } from "./tool/contracts.ts";
 import { resolve_pool, resolve_pool_token } from "./tool/pool.ts";
 import { decimals_of, symbol_of } from "./tool/token.ts";
-import type { Amount, McpContext, ToolOutput } from "./types.ts";
+import { define_tool } from "./tool/define.ts";
+import { display_error, tool_error } from "./prompts/errors.ts";
+import { render_get_holders } from "./prompts/summary.ts";
+import type { Amount, McpContext } from "./types.ts";
 
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 100;
@@ -93,6 +93,14 @@ type FallbackContext = {
   explorer_error: ExplorerFailure | null;
 };
 
+type HolderTarget = {
+  address: string;
+  total_supply: Amount;
+  total_supply_raw: bigint;
+  wrapper: WrapperTarget | null;
+  wrapper_meta: WrappedMeta | null;
+};
+
 function share_of(quantity: bigint, total_supply: bigint): string | null {
   if (total_supply === 0n) return null;
   return new Decimal(quantity.toString())
@@ -134,6 +142,15 @@ function snapshot_age_ms(
   return Math.max(0, ctx.holders_index.now_ms() - parsed);
 }
 
+function snapshot_status(
+  partial: boolean,
+  stale: boolean,
+): "stale" | "partial" | "ready" {
+  if (stale) return "stale";
+  if (partial) return "partial";
+  return "ready";
+}
+
 async function holders_source(
   ctx: McpContext,
   source: "auto" | "routescan" | "rpc",
@@ -156,29 +173,8 @@ async function holders_source(
   } catch (e) {
     const reason = error_reason(e);
     if (!FALLBACK_EXPLORER_REASONS.has(reason)) throw e;
-    return { fallback: { error: { reason, message: error_message(e) } } };
+    return { fallback: { error: { reason, message: display_error(e) } } };
   }
-}
-
-async function map_limit<T, R>(
-  items: T[],
-  limit: number,
-  fn: (item: T, index: number) => Promise<R>,
-): Promise<R[]> {
-  const out = new Array<R>(items.length);
-  let next = 0;
-  const workers = Array.from(
-    { length: Math.min(limit, items.length) },
-    async () => {
-      while (true) {
-        const index = next++;
-        if (index >= items.length) return;
-        out[index] = await fn(items[index], index);
-      }
-    },
-  );
-  await Promise.all(workers);
-  return out;
 }
 
 async function resolve_wrapper(
@@ -190,25 +186,21 @@ async function resolve_wrapper(
   const result = await read_wrapper_info(pool, token);
   if (!result.ok) {
     if (result.reason === "no_wrapper") {
-      throw new McpError("not_found", `${symbol} has no wrapper (no_wrapper)`);
+      throw tool_error("not_found", "wrapper_missing", { symbol });
     }
     if (result.reason === "invalid_wrapper_address") {
-      throw new McpError(
-        "not_found",
-        `${symbol} has an invalid wrapper address`,
-      );
+      throw tool_error("not_found", "wrapper_invalid_address", { symbol });
     }
-    throw new McpError(
-      "not_found",
-      `${symbol} wrapper is unavailable (wrapper_unavailable)`,
-    );
+    throw tool_error("not_found", "wrapper_unavailable", { symbol });
   }
   const { wrapper, contract } = result;
   if (wrapper.asset.toLowerCase() !== position_address.toLowerCase()) {
-    throw new McpError(
-      "invalid_argument",
-      `wrapper ${wrapper.address} wraps ${wrapper.asset}, not the supply position ${position_address} for ${symbol}`,
-    );
+    throw tool_error("invalid_argument", "wrapper_asset_mismatch", {
+      wrapper: wrapper.address,
+      asset: wrapper.asset,
+      position: position_address,
+      symbol,
+    });
   }
   return {
     address: wrapper.address,
@@ -218,6 +210,50 @@ async function resolve_wrapper(
     total_supply: wrapper.total_supply,
     total_assets: wrapper.total_assets,
     contract,
+  };
+}
+
+async function resolve_holder_target(
+  ctx: McpContext,
+  POOL: ethers.Contract,
+  token: bigint,
+  token_decimals: number,
+  wrapped: boolean,
+  symbol: string,
+  position_address: string,
+): Promise<HolderTarget> {
+  if (wrapped) {
+    const wrapper = await resolve_wrapper(
+      POOL,
+      token,
+      symbol,
+      position_address,
+    );
+    const total_supply = amount_of(wrapper.total_supply, wrapper.decimals);
+    const meta: WrappedMeta = {
+      address: wrapper.address,
+      asset: wrapper.asset,
+      symbol: wrapper.symbol,
+      decimals: wrapper.decimals,
+      total_supply,
+      total_assets: amount_of(wrapper.total_assets, token_decimals),
+    };
+    return {
+      address: wrapper.address,
+      total_supply,
+      total_supply_raw: wrapper.total_supply,
+      wrapper,
+      wrapper_meta: meta,
+    };
+  }
+  const P = position_contract(ctx, position_address);
+  const total_supply_raw = BigInt(await P.totalSupply() as bigint);
+  return {
+    address: position_address,
+    total_supply: amount_of(total_supply_raw, token_decimals),
+    total_supply_raw,
+    wrapper: null,
+    wrapper_meta: null,
   };
 }
 
@@ -264,15 +300,10 @@ async function wrapped_rows(
   };
 }
 
-async function fallback_output(
-  ctx: McpContext,
-  args: FallbackContext,
-): Promise<ToolOutput> {
-  const snapshot = ctx.holders_index.request(args.target_address);
+function fallback_common(ctx: McpContext, args: FallbackContext) {
   const explorer_error = args.explorer_error;
   const fallback = explorer_error !== null;
   const explorer_fields = fallback ? { explorer_error } : {};
-  const source_label = fallback ? "rpc fallback" : "rpc index";
   const base = {
     chain_id: ctx.chain_id,
     run: ctx.run,
@@ -282,62 +313,98 @@ async function fallback_output(
     mode: args.mode,
     wrapped: args.wrapped,
     contract: args.target_address,
-    source: "rpc",
+    source: "rpc" as const,
     fallback,
     page: args.page,
     limit: args.limit,
   };
+  return { base, explorer_fields };
+}
 
-  if (snapshot.status !== "ready" || snapshot.holders === null) {
-    const status = snapshot.status === "error" ? "error" : "indexing";
-    const reason = status === "error"
-      ? (snapshot.last_error?.reason ?? "index_failed")
-      : "indexing";
-    const state_label = status === "error" ? "unavailable" : "warming up";
-    const phase_label = snapshot.phase === null ? "" : ` (${snapshot.phase})`;
-    const retry_hint = status === "error"
-      ? snapshot.last_error?.reason === "timeout"
-        ? "retry the request to resume from its saved cursor"
-        : "retry shortly"
-      : "retry shortly";
-    const text = fallback
-      ? `Routescan failed (${explorer_error.reason}); RPC holder index is ${state_label}${phase_label} for ${args.symbol} in ${args.pool}; ${retry_hint}`
-      : `RPC holder index is ${state_label}${phase_label} for ${args.symbol} in ${args.pool}; ${retry_hint}`;
-    return {
-      text,
-      structured: {
-        ...base,
-        ...explorer_fields,
-        status,
-        phase: snapshot.phase,
-        partial: true,
-        stale: snapshot.stale,
-        reason,
-        has_more: false,
-        last_error: snapshot.last_error,
-        retry_after_ms: ctx.holders_index.refresh_ms,
-        scan: scan_meta(snapshot, false, reason),
-        fetched_at: snapshot.updated_at,
-        cached: false,
-        age_ms: null,
-        total_supply: args.total_supply,
-        wrapper: args.wrapper_meta,
-        holders: null,
-      },
-    };
-  }
+function fallback_pending_output(
+  ctx: McpContext,
+  args: FallbackContext,
+  snapshot: HolderIndexSnapshot,
+) {
+  const { base, explorer_fields } = fallback_common(ctx, args);
+  const status = snapshot.status === "error" ? "error" : "indexing";
+  const reason = status === "error"
+    ? (snapshot.last_error?.reason ?? "index_failed")
+    : "indexing";
+  return {
+    ...base,
+    ...explorer_fields,
+    status,
+    phase: snapshot.phase,
+    partial: true,
+    stale: snapshot.stale,
+    reason,
+    has_more: false,
+    last_error: snapshot.last_error,
+    retry_after_ms: ctx.holders_index.refresh_ms,
+    scan: scan_meta(snapshot, false, reason),
+    fetched_at: snapshot.updated_at,
+    cached: false,
+    age_ms: null,
+    total_supply: args.total_supply,
+    wrapper: args.wrapper_meta,
+    holders: null,
+  };
+}
 
+function fallback_ready_fields(
+  ctx: McpContext,
+  args: FallbackContext,
+  snapshot: HolderIndexSnapshot,
+  derived: {
+    has_more: boolean;
+    scan: Record<string, unknown>;
+    fetched_at: string | null;
+    cached: boolean;
+    age_ms: number | null;
+    stale: boolean;
+    reason: string | null;
+    partial: boolean;
+  },
+) {
+  const { base, explorer_fields } = fallback_common(ctx, args);
+  return {
+    ...base,
+    ...explorer_fields,
+    status: snapshot_status(derived.partial, derived.stale),
+    phase: snapshot.phase,
+    partial: derived.partial,
+    stale: derived.stale,
+    reason: derived.reason,
+    has_more: derived.has_more,
+    last_error: snapshot.last_error,
+    scan: derived.scan,
+    fetched_at: derived.fetched_at,
+    cached: derived.cached,
+    age_ms: derived.age_ms,
+    total_supply: args.total_supply,
+    wrapper: args.wrapper_meta,
+  };
+}
+
+async function fallback_ready_output(
+  ctx: McpContext,
+  args: FallbackContext,
+  snapshot: HolderIndexSnapshot,
+) {
   const start = (args.page - 1) * args.limit;
-  const raw_rows = snapshot.holders.slice(start, start + args.limit);
-  const has_more = snapshot.holders.length > start + raw_rows.length;
-  const scan = scan_meta(snapshot, true, null);
-  const fetched_at = snapshot.updated_at;
-  const cached = true;
-  const age_ms = snapshot_age_ms(ctx, snapshot);
+  const raw_rows = snapshot.holders!.slice(start, start + args.limit);
+  const has_more = snapshot.holders!.length > start + raw_rows.length;
   const stale = snapshot.stale;
-  const reason = stale
-    ? (snapshot.last_error?.reason ?? "stale_snapshot")
-    : null;
+  const base = {
+    has_more,
+    scan: scan_meta(snapshot, true, null),
+    fetched_at: snapshot.updated_at,
+    cached: true,
+    age_ms: snapshot_age_ms(ctx, snapshot),
+    stale,
+    reason: stale ? (snapshot.last_error?.reason ?? "stale_snapshot") : null,
+  };
 
   if (args.wrapped && args.wrapper !== null && args.wrapper_meta !== null) {
     const { holders, conversion_failed } = await wrapped_rows(
@@ -347,68 +414,154 @@ async function fallback_output(
       args.token_decimals,
     );
     const partial = conversion_failed || snapshot.partial || stale;
-    const status = stale ? "stale" : partial ? "partial" : "ready";
-    const text =
-      `${holders.length} wrapped ${args.mode} holder(s) for ${args.wrapper_meta.symbol} (${args.symbol}) in ${args.pool} (${source_label}${
-        stale ? ", stale" : ""
-      }${has_more ? ", more available" : ""})`;
     return {
-      text,
-      structured: {
-        ...base,
-        ...explorer_fields,
-        status,
-        phase: snapshot.phase,
-        partial,
-        stale,
-        reason,
-        has_more,
-        last_error: snapshot.last_error,
-        scan,
-        fetched_at,
-        cached,
-        age_ms,
-        total_supply: args.total_supply,
-        wrapper: args.wrapper_meta,
-        holders,
-      },
+      ...fallback_ready_fields(ctx, args, snapshot, { ...base, partial }),
+      holders,
     };
   }
 
   const holders: HolderBalance[] = raw_rows.map((holder) => ({
     address: holder.address,
     balance: amount_of(holder.quantity, args.token_decimals),
-    share: share_of(
-      holder.quantity,
-      BigInt(args.total_supply.raw),
-    ),
+    share: share_of(holder.quantity, BigInt(args.total_supply.raw)),
   }));
   const partial = snapshot.partial || stale;
-  const status = stale ? "stale" : partial ? "partial" : "ready";
-  const text =
-    `${holders.length} ${args.mode} holder(s) for ${args.symbol} in ${args.pool} (${source_label}${
-      stale ? ", stale" : ""
-    }${has_more ? ", more available" : ""})`;
   return {
-    text,
-    structured: {
-      ...base,
-      ...explorer_fields,
-      status,
-      phase: snapshot.phase,
-      partial,
-      stale,
-      reason,
-      has_more,
-      last_error: snapshot.last_error,
-      scan,
-      fetched_at,
-      cached,
-      age_ms,
-      total_supply: args.total_supply,
-      wrapper: null,
+    ...fallback_ready_fields(ctx, args, snapshot, { ...base, partial }),
+    holders,
+  };
+}
+
+async function fallback_output(
+  ctx: McpContext,
+  args: FallbackContext,
+) {
+  const snapshot = ctx.holders_index.request(args.target_address);
+  if (snapshot.status !== "ready" || snapshot.holders === null) {
+    return fallback_pending_output(ctx, args, snapshot);
+  }
+  return await fallback_ready_output(ctx, args, snapshot);
+}
+
+function routescan_ready_fields(
+  ctx: McpContext,
+  pool_name: string,
+  symbol: string,
+  token: bigint,
+  args: GetHoldersArgs,
+  target: HolderTarget,
+  page_result: HolderPage,
+  page: number,
+  limit: number,
+  partial: boolean,
+) {
+  return {
+    chain_id: ctx.chain_id,
+    run: ctx.run,
+    pool: pool_name,
+    token: symbol,
+    token_address: hex(token),
+    mode: args.mode,
+    wrapped: args.wrapped === true,
+    contract: target.address,
+    source: "routescan" as const,
+    status: partial ? "partial" as const : "ready" as const,
+    fetched_at: new Date(page_result.fetched_at).toISOString(),
+    cached: page_result.cached,
+    age_ms: page_result.age_ms,
+    page,
+    limit,
+    has_more: page_result.returned >= limit,
+    partial,
+    total_supply: target.total_supply,
+    wrapper: target.wrapper_meta,
+  };
+}
+
+async function routescan_output(
+  ctx: McpContext,
+  pool: { name: string; address: bigint },
+  token: bigint,
+  symbol: string,
+  token_decimals: number,
+  args: GetHoldersArgs,
+  page: number,
+  limit: number,
+  source: "auto" | "routescan" | "rpc",
+  target: HolderTarget,
+) {
+  const outcome = await holders_source(
+    ctx,
+    source,
+    target.address,
+    page,
+    limit,
+  );
+  if ("fallback" in outcome) {
+    return await fallback_output(ctx, {
+      pool: pool.name,
+      symbol,
+      token,
+      token_decimals,
+      mode: args.mode,
+      wrapped: args.wrapped === true,
+      target_address: target.address,
+      page,
+      limit,
+      total_supply: target.total_supply,
+      wrapper: target.wrapper,
+      wrapper_meta: target.wrapper_meta,
+      explorer_error: outcome.fallback.error,
+    });
+  }
+  const page_result = outcome.page;
+  if (
+    args.wrapped === true && target.wrapper !== null &&
+    target.wrapper_meta !== null
+  ) {
+    const { holders, conversion_failed } = await wrapped_rows(
+      ctx,
+      target.wrapper,
+      page_result.holders,
+      token_decimals,
+    );
+    const partial = page_result.skipped > 0 || conversion_failed;
+    return {
+      ...routescan_ready_fields(
+        ctx,
+        pool.name,
+        symbol,
+        token,
+        args,
+        target,
+        page_result,
+        page,
+        limit,
+        partial,
+      ),
       holders,
-    },
+    };
+  }
+  const holders: HolderBalance[] = page_result.holders.map((holder) => ({
+    address: holder.address,
+    balance: amount_of(holder.quantity, token_decimals),
+    share: share_of(holder.quantity, target.total_supply_raw),
+  }));
+  const partial = page_result.skipped > 0;
+  return {
+    ...routescan_ready_fields(
+      ctx,
+      pool.name,
+      symbol,
+      token,
+      args,
+      target,
+      page_result,
+      page,
+      limit,
+      partial,
+    ),
+    holders,
   };
 }
 
@@ -419,31 +572,28 @@ async function fallback_output(
 export async function get_holders(
   ctx: McpContext,
   args: GetHoldersArgs,
-): Promise<ToolOutput> {
+) {
   const limit = args.limit ?? DEFAULT_LIMIT;
   const page = args.page ?? 1;
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) {
-    throw new McpError(
-      "invalid_argument",
-      `limit must be an integer between 1 and ${MAX_LIMIT}`,
-    );
+    throw tool_error("invalid_argument", "holders_limit_range", {
+      max: MAX_LIMIT,
+    });
   }
   if (!Number.isInteger(page) || page < 1) {
-    throw new McpError("invalid_argument", "page must be a positive integer");
+    throw tool_error("invalid_argument", "holders_page_positive", {});
   }
   const wrapped = args.wrapped === true;
   if (wrapped && args.mode !== "supply") {
-    throw new McpError(
+    throw tool_error(
       "invalid_argument",
-      "wrapped holders are only available for supply mode; wrappers wrap supply positions",
+      "holders_wrapped_supply_only",
+      {},
     );
   }
   const source = args.source ?? "auto";
   if (source !== "auto" && source !== "routescan" && source !== "rpc") {
-    throw new McpError(
-      "invalid_argument",
-      `unknown source: ${source} (valid: auto, routescan, rpc)`,
-    );
+    throw tool_error("invalid_argument", "unknown_source", { source });
   }
 
   const pool = await resolve_pool(ctx, args.pool);
@@ -458,149 +608,30 @@ export async function get_holders(
     ? await POOL.supplyOf(hex(token)) as string
     : await POOL.borrowOf(hex(token)) as string;
   const position_address = ethers.getAddress(String(position_raw));
-
-  if (wrapped) {
-    const wrapper = await resolve_wrapper(
-      POOL,
-      token,
-      symbol,
-      position_address,
-    );
-    const total_supply = amount_of(wrapper.total_supply, wrapper.decimals);
-    const meta: WrappedMeta = {
-      address: wrapper.address,
-      asset: wrapper.asset,
-      symbol: wrapper.symbol,
-      decimals: wrapper.decimals,
-      total_supply,
-      total_assets: amount_of(wrapper.total_assets, token_decimals),
-    };
-    const outcome = await holders_source(
-      ctx,
-      source,
-      wrapper.address,
-      page,
-      limit,
-    );
-    if ("fallback" in outcome) {
-      return fallback_output(ctx, {
-        pool: pool.name,
-        symbol,
-        token,
-        token_decimals,
-        mode: args.mode,
-        wrapped: true,
-        target_address: wrapper.address,
-        page,
-        limit,
-        total_supply,
-        wrapper,
-        wrapper_meta: meta,
-        explorer_error: outcome.fallback.error,
-      });
-    }
-    const page_result = outcome.page;
-    const { holders, conversion_failed } = await wrapped_rows(
-      ctx,
-      wrapper,
-      page_result.holders,
-      token_decimals,
-    );
-    const has_more = page_result.returned >= limit;
-    const partial = page_result.skipped > 0 || conversion_failed;
-    const text =
-      `${holders.length} wrapped ${args.mode} holder(s) for ${wrapper.symbol} (${symbol}) in ${pool.name} (${
-        page_result.cached ? "cached" : "fresh"
-      }${has_more ? ", more available" : ""})`;
-    return {
-      text,
-      structured: {
-        chain_id: ctx.chain_id,
-        run: ctx.run,
-        pool: pool.name,
-        token: symbol,
-        token_address: hex(token),
-        mode: args.mode,
-        wrapped: true,
-        contract: wrapper.address,
-        source: "routescan",
-        status: partial ? "partial" : "ready",
-        fetched_at: new Date(page_result.fetched_at).toISOString(),
-        cached: page_result.cached,
-        age_ms: page_result.age_ms,
-        page,
-        limit,
-        has_more,
-        partial,
-        total_supply,
-        wrapper: meta,
-        holders,
-      },
-    };
-  }
-
-  const P = position_contract(ctx, position_address);
-  const position_total_supply = BigInt(await P.totalSupply() as bigint);
-  const total_supply = amount_of(position_total_supply, token_decimals);
-  const outcome = await holders_source(
+  const target = await resolve_holder_target(
     ctx,
-    source,
+    POOL,
+    token,
+    token_decimals,
+    wrapped,
+    symbol,
     position_address,
+  );
+  return await routescan_output(
+    ctx,
+    pool,
+    token,
+    symbol,
+    token_decimals,
+    args,
     page,
     limit,
+    source,
+    target,
   );
-  if ("fallback" in outcome) {
-    return fallback_output(ctx, {
-      pool: pool.name,
-      symbol,
-      token,
-      token_decimals,
-      mode: args.mode,
-      wrapped: false,
-      target_address: position_address,
-      page,
-      limit,
-      total_supply,
-      wrapper: null,
-      wrapper_meta: null,
-      explorer_error: outcome.fallback.error,
-    });
-  }
-  const page_result = outcome.page;
-  const holders: HolderBalance[] = page_result.holders.map((holder) => ({
-    address: holder.address,
-    balance: amount_of(holder.quantity, token_decimals),
-    share: share_of(holder.quantity, position_total_supply),
-  }));
-  const has_more = page_result.returned >= limit;
-  const partial = page_result.skipped > 0;
-  const text =
-    `${holders.length} ${args.mode} holder(s) for ${symbol} in ${pool.name} (${
-      page_result.cached ? "cached" : "fresh"
-    }${has_more ? ", more available" : ""})`;
-  return {
-    text,
-    structured: {
-      chain_id: ctx.chain_id,
-      run: ctx.run,
-      pool: pool.name,
-      token: symbol,
-      token_address: hex(token),
-      mode: args.mode,
-      wrapped: false,
-      contract: position_address,
-      source: "routescan",
-      status: partial ? "partial" : "ready",
-      fetched_at: new Date(page_result.fetched_at).toISOString(),
-      cached: page_result.cached,
-      age_ms: page_result.age_ms,
-      page,
-      limit,
-      has_more,
-      partial,
-      total_supply,
-      wrapper: null,
-      holders,
-    },
-  };
 }
+
+export const get_holders_tool = define_tool({
+  run: get_holders,
+  render: render_get_holders,
+});

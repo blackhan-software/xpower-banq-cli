@@ -1,13 +1,9 @@
 import { assertEquals } from "@std/assert";
 import { EVENT_DEFINITIONS } from "../contract/events/event-catalogue.ts";
-import { list_event_types } from "./list-event-types.ts";
+import { list_event_types, list_event_types_tool } from "./list-event-types.ts";
 
 Deno.test("list_event_types: reports catalogue count, types and fields", () => {
-  const output = list_event_types();
-  const structured = output.structured as {
-    count: number;
-    events: Array<{ type: string; family: string }>;
-  };
+  const structured = list_event_types();
   assertEquals(structured.count, EVENT_DEFINITIONS.length);
   assertEquals(structured.events.length, EVENT_DEFINITIONS.length);
   assertEquals(
@@ -18,6 +14,7 @@ Deno.test("list_event_types: reports catalogue count, types and fields", () => {
     structured.events.some((event) => event.family === "wrapper"),
     true,
   );
-  assertEquals(output.text.startsWith("Supported event types: "), true);
-  assertEquals(output.text.includes("pool.supply"), true);
+  const text = list_event_types_tool.render(structured, {});
+  assertEquals(text.startsWith("Supported event types: "), true);
+  assertEquals(text.includes("pool.supply"), true);
 });

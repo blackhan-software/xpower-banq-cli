@@ -3,6 +3,29 @@ import { assert, assertEquals } from "@std/assert";
 
 import { call_tool, with_client } from "../../test/mcp/client.ts";
 import { addr, TOKEN_A, TOKEN_B, USER } from "../../test/mcp/fixture.ts";
+import type { McpContext } from "../types.ts";
+import { resolve_pool_scope } from "./pool.ts";
+
+Deno.test("mcp pool scope: resolves one pool or all pools sorted", async () => {
+  const ctx = {
+    registry: () =>
+      Promise.resolve({
+        pools: new Map([["P001", 2n], ["P000", 1n]]),
+      }),
+  } as unknown as McpContext;
+
+  assertEquals(await resolve_pool_scope(ctx, "p000"), {
+    pools: [{ name: "P000", address: 1n }],
+    aggregate: false,
+  });
+  assertEquals(await resolve_pool_scope(ctx), {
+    pools: [
+      { name: "P000", address: 1n },
+      { name: "P001", address: 2n },
+    ],
+    aggregate: true,
+  });
+});
 
 Deno.test("mcp: token address works wherever a token symbol is accepted", async () => {
   await with_client(async (client) => {

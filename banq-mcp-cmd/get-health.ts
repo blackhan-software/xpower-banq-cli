@@ -4,8 +4,10 @@ import { read_health } from "../contract/read/position.ts";
 import { amount_of, hex } from "./tool/amounts.ts";
 import { AGGREGATE_CONCURRENCY, map_limit } from "./tool/concurrency.ts";
 import { pool_contract } from "./tool/contracts.ts";
-import { all_pools, resolve_pool } from "./tool/pool.ts";
-import type { McpContext, ToolOutput } from "./types.ts";
+import { resolve_pool_scope } from "./tool/pool.ts";
+import { define_tool } from "./tool/define.ts";
+import { render_get_health } from "./prompts/summary.ts";
+import type { McpContext } from "./types.ts";
 
 /**
  * `get_health` — weighted net asset value and health ratio for a user.
@@ -13,13 +15,10 @@ import type { McpContext, ToolOutput } from "./types.ts";
 export async function get_health(
   ctx: McpContext,
   args: { user: string; pool?: string },
-): Promise<ToolOutput> {
+) {
   const user = BigInt(args.user);
   const account = hex(user);
-  const pools = args.pool
-    ? [await resolve_pool(ctx, args.pool)]
-    : await all_pools(ctx);
-  const aggregate = args.pool === undefined;
+  const { pools, aggregate } = await resolve_pool_scope(ctx, args.pool);
   const block_number = await ctx.provider.getBlockNumber();
   const rows = await ctx.call(async () => {
     return await map_limit(pools, AGGREGATE_CONCURRENCY, async (pool) => {
@@ -43,20 +42,17 @@ export async function get_health(
       };
     });
   }, aggregate ? ctx.aggregate_timeout_ms : undefined);
-  const unhealthy = rows.filter((p) => !p.health.healthy).map((p) => p.pool);
-  const text = unhealthy.length === 0
-    ? `${account} is healthy in all ${rows.length} pool(s) at block ${block_number}`
-    : `${account} is unhealthy in ${
-      unhealthy.join(", ")
-    } at block ${block_number}`;
-  return {
-    text,
-    structured: {
-      chain_id: ctx.chain_id,
-      run: ctx.run,
-      block_number,
-      user: account,
-      pools: rows,
-    },
+  const structured = {
+    chain_id: ctx.chain_id,
+    run: ctx.run,
+    block_number,
+    user: account,
+    pools: rows,
   };
+  return structured;
 }
+
+export const get_health_tool = define_tool({
+  run: get_health,
+  render: render_get_health,
+});

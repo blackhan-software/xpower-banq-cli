@@ -4,8 +4,10 @@ import { cap_of, headroom_of, hex } from "./tool/amounts.ts";
 import { AGGREGATE_CONCURRENCY, map_limit } from "./tool/concurrency.ts";
 import { pool_contract } from "./tool/contracts.ts";
 import { token_market } from "./tool/market.ts";
-import { all_pools, resolve_pool, select_pool_tokens } from "./tool/pool.ts";
-import type { McpContext, ToolOutput } from "./types.ts";
+import { resolve_pool_scope, select_pool_tokens } from "./tool/pool.ts";
+import { define_tool } from "./tool/define.ts";
+import { render_get_caps } from "./prompts/summary.ts";
+import type { McpContext } from "./types.ts";
 
 /**
  * `get_caps` — caps, usage and headroom, optionally per-user remaining room.
@@ -13,12 +15,9 @@ import type { McpContext, ToolOutput } from "./types.ts";
 export async function get_caps(
   ctx: McpContext,
   args: { pool?: string; token?: string; user?: string },
-): Promise<ToolOutput> {
-  const pools = args.pool
-    ? [await resolve_pool(ctx, args.pool)]
-    : await all_pools(ctx);
+) {
+  const { pools, aggregate } = await resolve_pool_scope(ctx, args.pool);
   const user = args.user !== undefined ? hex(BigInt(args.user)) : null;
-  const aggregate = args.pool === undefined;
   const block_number = await ctx.provider.getBlockNumber();
   const rows = await ctx.call(async () => {
     const selected = await select_pool_tokens(ctx, pools, args.token);
@@ -36,6 +35,12 @@ export async function get_caps(
               POOL.capSupplyOf(user, hex(token)) as Promise<ethers.Result>,
               POOL.capBorrowOf(user, hex(token)) as Promise<ethers.Result>,
             ]);
+            const user_cap_supply = user_caps === null
+              ? null
+              : cap_of(user_caps[0], m.decimals);
+            const user_cap_borrow = user_caps === null
+              ? null
+              : cap_of(user_caps[1], m.decimals);
             return {
               symbol: m.symbol,
               address: m.address,
@@ -54,12 +59,8 @@ export async function get_caps(
                 BigInt(m.used_borrow.raw),
                 m.decimals,
               ),
-              user_cap_supply: user_caps === null
-                ? null
-                : cap_of(user_caps[0], m.decimals),
-              user_cap_borrow: user_caps === null
-                ? null
-                : cap_of(user_caps[1], m.decimals),
+              user_cap_supply,
+              user_cap_borrow,
             };
           },
         );
@@ -71,17 +72,17 @@ export async function get_caps(
       },
     );
   }, aggregate ? ctx.aggregate_timeout_ms : undefined);
-  const text = `Caps for ${rows.length} pool(s)${
-    user === null ? "" : ` for ${user}`
-  } at block ${block_number}`;
-  return {
-    text,
-    structured: {
-      chain_id: ctx.chain_id,
-      run: ctx.run,
-      block_number,
-      user,
-      pools: rows,
-    },
+  const structured = {
+    chain_id: ctx.chain_id,
+    run: ctx.run,
+    block_number,
+    user,
+    pools: rows,
   };
+  return structured;
 }
+
+export const get_caps_tool = define_tool({
+  run: get_caps,
+  render: render_get_caps,
+});

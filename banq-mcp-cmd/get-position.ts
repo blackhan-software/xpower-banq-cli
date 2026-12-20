@@ -6,9 +6,21 @@ import { McpError } from "../banq-mcp/mcp-errors.ts";
 import { amount_of, hex, sanitize } from "./tool/amounts.ts";
 import { AGGREGATE_CONCURRENCY, map_limit } from "./tool/concurrency.ts";
 import { pool_contract } from "./tool/contracts.ts";
-import { all_pools, resolve_pool } from "./tool/pool.ts";
+import { resolve_pool_scope } from "./tool/pool.ts";
 import { decimals_of, symbol_of } from "./tool/token.ts";
-import type { Amount, McpContext, ToolOutput } from "./types.ts";
+import { define_tool } from "./tool/define.ts";
+import { tool_error } from "./prompts/errors.ts";
+import { render_get_position } from "./prompts/summary.ts";
+import type { Amount, McpContext, PoolRef } from "./types.ts";
+
+type PositionProgress = {
+  track: (label: string) => () => void;
+  complete_pool: (name: string) => void;
+  timeout_error: (
+    timeout_ms: number,
+    total: number,
+  ) => ReturnType<typeof tool_error>;
+};
 
 type Lock = {
   total: Amount;
@@ -122,57 +134,81 @@ async function position_row(
   };
 }
 
+function position_progress(): PositionProgress {
+  const active = new Set<string>();
+  const completed = new Set<string>();
+  const track = (label: string): () => void => {
+    active.add(label);
+    return () => active.delete(label);
+  };
+  return {
+    track,
+    complete_pool: (name) => completed.add(name),
+    timeout_error: (timeout_ms, total) => {
+      const pending = [...active].sort().join(", ");
+      return tool_error("timeout", "position_aggregate_timeout", {
+        timeout_ms,
+        completed: completed.size,
+        total,
+        active: pending,
+      });
+    },
+  };
+}
+
+async function pool_positions(
+  ctx: McpContext,
+  pool: PoolRef,
+  user: bigint,
+  track: PositionProgress["track"],
+) {
+  const POOL = pool_contract(ctx, pool.address);
+  const end_tokens = track(`${pool.name}:tokens`);
+  let tokens: bigint[];
+  try {
+    tokens = (await POOL.tokens() as string[]).map((t) => BigInt(t));
+  } finally {
+    end_tokens();
+  }
+  const positions = await map_limit(
+    tokens,
+    AGGREGATE_CONCURRENCY,
+    (token) =>
+      position_row(
+        ctx,
+        POOL,
+        token,
+        user,
+        (stage) => track(`${pool.name}:${hex(token)}:${stage}`),
+      ),
+  );
+  return {
+    pool: pool.name,
+    address: hex(pool.address),
+    tokens: positions,
+  };
+}
+
 /**
  * `get_position` — per-token supply/borrow balances and locked depth.
  */
 export async function get_position(
   ctx: McpContext,
   args: { user: string; pool?: string },
-): Promise<ToolOutput> {
+) {
   const user = BigInt(args.user);
   const account = hex(user);
-  const pools = args.pool
-    ? [await resolve_pool(ctx, args.pool)]
-    : await all_pools(ctx);
-  const aggregate = args.pool === undefined;
+  const { pools, aggregate } = await resolve_pool_scope(ctx, args.pool);
   const block_number = await ctx.provider.getBlockNumber();
-  const active = new Set<string>();
-  const completed = new Set<string>();
-  const begin = (label: string): () => void => {
-    active.add(label);
-    return () => active.delete(label);
-  };
+  const progress = position_progress();
   let rows;
   try {
     rows = await ctx.call(
       async () =>
         await map_limit(pools, AGGREGATE_CONCURRENCY, async (pool) => {
-          const POOL = pool_contract(ctx, pool.address);
-          const end_tokens = begin(`${pool.name}:tokens`);
-          let tokens: bigint[];
-          try {
-            tokens = (await POOL.tokens() as string[]).map((t) => BigInt(t));
-          } finally {
-            end_tokens();
-          }
-          const positions = await map_limit(
-            tokens,
-            AGGREGATE_CONCURRENCY,
-            (token) =>
-              position_row(
-                ctx,
-                POOL,
-                token,
-                user,
-                (stage) => begin(`${pool.name}:${hex(token)}:${stage}`),
-              ),
-          );
-          completed.add(pool.name);
-          return {
-            pool: pool.name,
-            address: hex(pool.address),
-            tokens: positions,
-          };
+          const row = await pool_positions(ctx, pool, user, progress.track);
+          progress.complete_pool(pool.name);
+          return row;
         }),
       aggregate ? ctx.aggregate_timeout_ms : undefined,
     );
@@ -180,27 +216,21 @@ export async function get_position(
     if (
       aggregate && e instanceof McpError && e.reason === "timeout"
     ) {
-      const pending = [...active].sort().join(", ");
-      throw new McpError(
-        "timeout",
-        `get_position aggregate read exceeded ${ctx.aggregate_timeout_ms}ms after completing ${completed.size}/${pools.length} pool(s); active: ${
-          pending === "" ? "unknown" : pending
-        }`,
-      );
+      throw progress.timeout_error(ctx.aggregate_timeout_ms, pools.length);
     }
     throw e;
   }
-  const count = rows.reduce((n, p) => n + p.tokens.length, 0);
-  const text =
-    `${count} position(s) for ${account} across ${rows.length} pool(s) at block ${block_number}`;
-  return {
-    text,
-    structured: {
-      chain_id: ctx.chain_id,
-      run: ctx.run,
-      block_number,
-      user: account,
-      pools: rows,
-    },
+  const structured = {
+    chain_id: ctx.chain_id,
+    run: ctx.run,
+    block_number,
+    user: account,
+    pools: rows,
   };
+  return structured;
 }
+
+export const get_position_tool = define_tool({
+  run: get_position,
+  render: render_get_position,
+});

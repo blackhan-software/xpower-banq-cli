@@ -53,7 +53,7 @@ Static addresses flatten to `{PREFIX}_ADDRESS_{RUN}` (`CAPS_ADDRESS_{run}`, `P{i
 | `banq-cli/` | CLI entry point (`cli-main.ts`), command router (`cli-router.ts`), arg parsing |
 | `banq-cli-cmd/` | CLI command impls, each with co-located `.test.ts`, plus CLI-only helpers in `tool/` (formatting, plotting, write helpers) |
 | `banq-mcp/` | Separate `banq-mcp` binary: entry (`mcp-main.ts`), args (`mcp-args.ts`), help (`mcp-help.ts`), server/context, holders/roles indexes |
-| `banq-mcp-cmd/` | MCP tool impls, one file per tool named in kebab-case after the tool (e.g. `get-holders.ts`), shared helpers in `tool/`, shared types in `types.ts`, registration in `index.ts` |
+| `banq-mcp-cmd/` | MCP tool impls, one file per tool named in kebab-case after the tool (e.g. `get-holders.ts`), shared helpers in `tool/`, model-facing text in `prompts/` (`summary.ts`, `errors.ts`), shared types in `types.ts`, registration in `index.ts` |
 | `contract/` | Shared signer-free protocol core: `abi/` (versioned ABIs), `read/` (contract factories/version shims, positions, wrappers, market, oracle, PoW, pure rate math), `events/`, `scan/`, `acma/`, `version.ts`, `revert-reason.ts` |
 | `banq-cli-cmd/tool/` | CLI-only protocol helpers (formatting, plotting, write/PoW tx helpers) |
 | `arg/` | Modular positional arg and option parsers |
@@ -104,6 +104,7 @@ the agent's toolbelt, never its signer.
 - **SDK types.** The MCP SDK's subpath `types` map is broken for Deno; typed
   bindings live in `banq-mcp/mcp-sdk.ts` (`@ts-ignore` on the `.js` value
   imports, types from the extensionless specifier).
+- **Tool output boundary.** A tool defines `run(ctx, args)` returning structured data plus a pure renderer; `ToolDef` (`tool/define.ts`) and `tool/schema.ts` own the MCP envelope, success text (`prompts/summary.ts`), and error wording (`prompts/errors.ts`). `ToolError` carries reason/code/params and is rendered and clipped at the boundary; tool logic must not construct `ToolOutput`, call `respond`, or throw pre-worded errors.
 - **Tool semantics.** `get_caps` uses pool-level `capSupply`/`capBorrow` and
   optionally returns a user's remaining mint room via `capSupplyOf`/`capBorrowOf`;
   `get_position` returns principal (`balanceOf`), interest-accrued `totalOf`,

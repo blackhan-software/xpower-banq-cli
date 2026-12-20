@@ -121,6 +121,37 @@ Deno.test("shared boundary: function/ does not depend on contract/", async () =>
   }
 });
 
+Deno.test("mcp boundary: prompt modules stay pure and tools leave envelopes to the boundary", async () => {
+  for (const path of await ts_files("banq-mcp-cmd/prompts")) {
+    if (path.endsWith(".test.ts")) continue;
+    const source = await Deno.readTextFile(path);
+    const specifiers = import_specifiers(source);
+    if (path.endsWith("/summary.ts")) {
+      assertEquals(specifiers, [], `${path} must stay dependency-free`);
+    }
+    for (const specifier of specifiers) {
+      assert(
+        !specifier.includes("/get-") && !specifier.includes("/list-") &&
+          !specifier.includes("/tool/"),
+        `${path} imports tool logic: ${specifier}`,
+      );
+    }
+  }
+  for (const path of await ts_files("banq-mcp-cmd")) {
+    const match = path.match(/\/banq-mcp-cmd\/(?:get|list)-[^/]+\.ts$/);
+    if (match === null || path.endsWith(".test.ts")) continue;
+    const source = await Deno.readTextFile(path);
+    assert(
+      !/\bToolOutput\b/.test(source),
+      `${path} constructs ToolOutput instead of returning data`,
+    );
+    assert(
+      !/\brespond\s*\(/.test(source),
+      `${path} calls respond instead of using ToolDef`,
+    );
+  }
+});
+
 Deno.test("mcp boundary: CLI graph contains no MCP surface or SDK", async () => {
   const specifiers = await graph("banq-cli/cli-main.ts");
   assert(

@@ -1,7 +1,5 @@
 import type { McpContext } from "../banq-mcp/mcp-context.ts";
 export type { McpContext };
-import type { ToolOutput } from "./tool/schema.ts";
-export type { ToolOutput };
 
 export type PoolRef = { name: string; address: bigint };
 

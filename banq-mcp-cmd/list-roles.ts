@@ -1,14 +1,27 @@
-import { McpError } from "../banq-mcp/mcp-errors.ts";
+import type { Registry } from "../env/registry.ts";
 import { hex, sanitize } from "./tool/amounts.ts";
+import { define_tool } from "./tool/define.ts";
 import { resolve_pool } from "./tool/pool.ts";
-import type { McpContext, ToolOutput } from "./types.ts";
+import { tool_error } from "./prompts/errors.ts";
+import {
+  render_list_roles,
+  render_list_roles_not_ready,
+  render_list_roles_outside,
+} from "./prompts/summary.ts";
+import type { McpContext } from "./types.ts";
 import {
   reconstruct,
   role_name,
   sorted_roles,
   target_names,
 } from "../contract/acma/acma-state.ts";
-import type { AcmaEvent, AcmaState } from "../contract/acma/acma-types.ts";
+import type {
+  AcmaEvent,
+  AcmaState,
+  RoleState,
+  TargetState,
+} from "../contract/acma/acma-types.ts";
+import type { RoleIndexSnapshot } from "../banq-mcp/mcp-roles-index.ts";
 
 /** Bound the response; governance is small, but logs are not. */
 const MAX_ROLES = 256;
@@ -22,6 +35,61 @@ const LIMITS = {
   functions: MAX_FUNCTIONS,
 } as const;
 
+type RolesScan = {
+  from_block: number | null;
+  to_block: number | null;
+  indexed_to: number | null;
+  head_block: number | null;
+  deploy_block: number | null;
+  lag_blocks: number | null;
+  range_covered: boolean;
+  range_reason: string | null;
+  deploy_block_reason?: string | null;
+  requested_from_block?: number;
+  requested_to_block?: number;
+  coverage_from_block?: number;
+  coverage_to_block?: number;
+};
+
+type RolesData = {
+  chain_id: number;
+  run: string;
+  acma: string;
+  scope: string;
+  status: string;
+  partial: boolean;
+  stale: boolean;
+  reason: string | null;
+  truncated: boolean;
+  limits: typeof LIMITS;
+  scan: RolesScan;
+  events: number | null;
+  roles: unknown[] | null;
+  targets: unknown[] | null;
+  last_error: unknown;
+};
+
+type RolesRange = {
+  coverage_from: number;
+  coverage_to: number;
+  want_from: number;
+  want_to: number;
+  covered_from: number;
+  covered_to: number;
+  range_covered: boolean;
+  deploy: number | null;
+  lag: number | null;
+};
+
+type RolesStateSummary = {
+  deploy_unknown: boolean;
+  backfill_incomplete: boolean;
+  partial: boolean;
+  status: "error" | "partial" | "ready";
+  range_reason: string | null;
+  reason: string | null;
+};
+
 function lag_blocks(
   head: number | null,
   indexed_to: number | null,
@@ -30,166 +98,149 @@ function lag_blocks(
   return Math.max(0, head - indexed_to);
 }
 
-/**
- * `list_roles` — ACMA roles, members, targets and delays.
- *
- * Reads only the background index snapshot; it never fetches logs or resolves
- * the ACMA deploy block in the request path. `from_block`/`to_block`/`window`
- * are view filters over already-indexed coverage.
- */
-export async function list_roles(
+function roles_base(
   ctx: McpContext,
-  args: {
-    pool?: string;
-    from_block?: number;
-    to_block?: number;
-    window?: number;
-  },
-): Promise<ToolOutput> {
-  const reg = await ctx.registry();
-  if (reg.acma === 0n) {
-    throw new McpError("not_found", "ACMA address was not discovered");
-  }
-  const acma = hex(reg.acma);
-  const pool = args.pool ? await resolve_pool(ctx, args.pool) : undefined;
-  const scope = pool === undefined ? "all pools" : pool.name;
-  const snap = ctx.roles_index.snapshot();
-  const lag = lag_blocks(snap.head_block, snap.indexed_to);
-  const deploy = snap.deploy_block;
+  acma: string,
+  scope: string,
+) {
+  return {
+    chain_id: ctx.chain_id,
+    run: ctx.run,
+    acma,
+    scope,
+  };
+}
 
-  if (snap.state === null) {
-    const status = snap.status === "error" ? "error" : "indexing";
-    const reason = status === "error" ? "index_failed" : "indexing";
-    const text =
-      `ACMA ${acma}: role index is not ready (${status}) for ${scope}; retry shortly`;
-    return {
-      text,
-      structured: {
-        chain_id: ctx.chain_id,
-        run: ctx.run,
-        acma,
-        scope,
-        status,
-        partial: true,
-        stale: snap.stale,
-        reason,
-        truncated: false,
-        limits: LIMITS,
-        scan: {
-          from_block: snap.from_block,
-          to_block: snap.indexed_to,
-          indexed_to: snap.indexed_to,
-          head_block: snap.head_block,
-          deploy_block: deploy,
-          lag_blocks: lag,
-          range_covered: false,
-          range_reason: reason,
-        },
-        events: null,
-        roles: null,
-        targets: null,
-        last_error: snap.last_error,
-      },
-    };
-  }
+function scan_base(
+  from_block: number | null,
+  to_block: number | null,
+  snapshot: RoleIndexSnapshot,
+  lag: number | null,
+  deploy: number | null,
+) {
+  return {
+    from_block,
+    to_block,
+    indexed_to: snapshot.indexed_to,
+    head_block: snapshot.head_block,
+    deploy_block: deploy,
+    lag_blocks: lag,
+  };
+}
 
-  const coverage_from = snap.from_block ?? 0;
-  const coverage_to = snap.indexed_to ?? coverage_from;
-  const want_to = args.to_block ?? coverage_to;
-  const want_from = args.from_block ??
-    (args.window !== undefined
-      ? Math.max(0, want_to - args.window)
-      : coverage_from);
-  if (want_from > want_to) {
-    throw new McpError(
-      "invalid_argument",
-      `from_block ${want_from} is after to_block ${want_to}`,
-    );
-  }
+function pending_roles_result(
+  ctx: McpContext,
+  snapshot: RoleIndexSnapshot,
+  acma: string,
+  scope: string,
+  lag: number | null,
+  deploy: number | null,
+): RolesData {
+  const status = snapshot.status === "error" ? "error" : "indexing";
+  const reason = status === "error" ? "index_failed" : "indexing";
+  return {
+    ...roles_base(ctx, acma, scope),
+    status,
+    partial: true,
+    stale: snapshot.stale,
+    reason,
+    truncated: false,
+    limits: LIMITS,
+    scan: {
+      ...scan_base(
+        snapshot.from_block,
+        snapshot.indexed_to,
+        snapshot,
+        lag,
+        deploy,
+      ),
+      range_covered: false,
+      range_reason: reason,
+    },
+    events: null,
+    roles: null,
+    targets: null,
+    last_error: snapshot.last_error,
+  };
+}
 
-  const covered_from = Math.max(want_from, coverage_from);
-  const covered_to = Math.min(want_to, coverage_to);
-  const range_covered = want_from >= coverage_from && want_to <= coverage_to;
-  const has_overlap = covered_from <= covered_to;
+function outside_range_result(
+  ctx: McpContext,
+  snapshot: RoleIndexSnapshot,
+  acma: string,
+  scope: string,
+  range: RolesRange,
+): RolesData {
+  return {
+    ...roles_base(ctx, acma, scope),
+    status: "partial",
+    partial: true,
+    stale: snapshot.stale,
+    reason: "requested_range_not_indexed",
+    truncated: false,
+    limits: LIMITS,
+    scan: {
+      ...scan_base(
+        range.covered_from,
+        range.covered_to,
+        snapshot,
+        range.lag,
+        range.deploy,
+      ),
+      range_covered: false,
+      range_reason: "requested_range_not_indexed",
+      requested_from_block: range.want_from,
+      requested_to_block: range.want_to,
+      coverage_from_block: range.coverage_from,
+      coverage_to_block: range.coverage_to,
+    },
+    events: null,
+    roles: null,
+    targets: null,
+    last_error: snapshot.last_error,
+  };
+}
 
-  if (!has_overlap) {
-    const text =
-      `ACMA ${acma}: requested range ${want_from}..${want_to} is outside indexed coverage ${coverage_from}..${coverage_to} for ${scope}`;
-    return {
-      text,
-      structured: {
-        chain_id: ctx.chain_id,
-        run: ctx.run,
-        acma,
-        scope,
-        status: "partial",
-        partial: true,
-        stale: snap.stale,
-        reason: "requested_range_not_indexed",
-        truncated: false,
-        limits: LIMITS,
-        scan: {
-          from_block: covered_from,
-          to_block: covered_to,
-          indexed_to: snap.indexed_to,
-          head_block: snap.head_block,
-          deploy_block: deploy,
-          lag_blocks: lag,
-          range_covered: false,
-          range_reason: "requested_range_not_indexed",
-        },
-        events: null,
-        roles: null,
-        targets: null,
-        last_error: snap.last_error,
-      },
-    };
-  }
-
-  const state: AcmaState =
-    covered_from === coverage_from && covered_to === coverage_to
-      ? snap.state
-      : reconstruct(
-        snap.state.events.filter((e: AcmaEvent) =>
-          e.block >= covered_from && e.block <= covered_to
-        ),
-      );
+function resolve_roles_state(
+  snapshot: RoleIndexSnapshot,
+  range_covered: boolean,
+  covered_from: number,
+  deploy: number | null,
+): RolesStateSummary {
   const deploy_unknown = deploy === null;
   const backfill_incomplete = deploy !== null && covered_from > deploy;
-  const partial = snap.partial || snap.stale || !range_covered ||
+  const partial = snapshot.partial || snapshot.stale || !range_covered ||
     deploy_unknown || backfill_incomplete;
-  const status = snap.stale ? "error" : partial ? "partial" : "ready";
+  const status = snapshot.stale ? "error" : partial ? "partial" : "ready";
   const range_reason = range_covered
     ? null
     : "requested_range_partially_indexed";
-  const reason = !partial
-    ? null
-    : !range_covered
-    ? "requested_range_partially_indexed"
-    : snap.stale
-    ? (snap.last_error?.reason ?? "stale")
-    : deploy_unknown
-    ? "deploy_block_unknown"
-    : backfill_incomplete
-    ? "backfill_incomplete"
-    : "partial_coverage";
-  const names = target_names(state);
-
-  const targets = [...state.targets.values()]
-    .filter((t) => pool === undefined || t.address === pool.address)
-    .sort((
-      a,
-      b,
-    ) => (a.address < b.address ? -1 : a.address > b.address ? 1 : 0));
-  const referenced = new Set<bigint>();
-  for (const target of targets) {
-    for (const roleId of target.functions.values()) referenced.add(roleId);
+  let reason: string | null = null;
+  if (partial) {
+    if (!range_covered) {
+      reason = "requested_range_partially_indexed";
+    } else if (snapshot.stale) {
+      reason = snapshot.last_error?.reason ?? "stale";
+    } else if (deploy_unknown) {
+      reason = "deploy_block_unknown";
+    } else if (backfill_incomplete) {
+      reason = "backfill_incomplete";
+    } else {
+      reason = "partial_coverage";
+    }
   }
-  const roles = sorted_roles(state).filter((role) =>
-    pool === undefined || referenced.has(role.id)
-  );
+  return {
+    deploy_unknown,
+    backfill_incomplete,
+    partial,
+    status,
+    range_reason,
+    reason,
+  };
+}
 
-  const role_rows = roles.slice(0, MAX_ROLES).map((role) => ({
+function build_role_rows(roles: RoleState[], reg: Registry) {
+  return roles.slice(0, MAX_ROLES).map((role) => ({
     id: role.id.toString(),
     name: sanitize(role_name(role)),
     tier: role.tier,
@@ -204,8 +255,15 @@ export async function list_roles(
       }),
     ),
   }));
+}
 
-  const target_rows = targets.slice(0, MAX_TARGETS).map((target) => ({
+function build_target_rows(
+  targets: TargetState[],
+  state: AcmaState,
+  names: Map<bigint, string>,
+  reg: Registry,
+) {
+  return targets.slice(0, MAX_TARGETS).map((target) => ({
     address: hex(target.address),
     label: sanitize(
       names.get(target.address) ?? reg.byAddress.get(target.address) ??
@@ -224,48 +282,210 @@ export async function list_roles(
       },
     ),
   }));
+}
 
+function ready_roles_result(
+  ctx: McpContext,
+  snapshot: RoleIndexSnapshot,
+  state: AcmaState,
+  reg: Registry,
+  acma: string,
+  scope: string,
+  pool_address: bigint | undefined,
+  range: RolesRange,
+): RolesData {
+  const summary = resolve_roles_state(
+    snapshot,
+    range.range_covered,
+    range.covered_from,
+    range.deploy,
+  );
+  const names = target_names(state);
+  const targets = [...state.targets.values()]
+    .filter((target) =>
+      pool_address === undefined || target.address === pool_address
+    )
+    .sort((
+      a,
+      b,
+    ) => (a.address < b.address ? -1 : a.address > b.address ? 1 : 0));
+  const referenced = new Set<bigint>();
+  for (const target of targets) {
+    for (const roleId of target.functions.values()) referenced.add(roleId);
+  }
+  const roles = sorted_roles(state).filter((role) =>
+    pool_address === undefined || referenced.has(role.id)
+  );
+  const role_rows = build_role_rows(roles, reg);
+  const target_rows = build_target_rows(targets, state, names, reg);
   const truncated = roles.length > role_rows.length ||
     targets.length > target_rows.length ||
-    roles.some((r) => r.members.size > MAX_MEMBERS) ||
-    targets.some((t) => t.functions.size > MAX_FUNCTIONS);
+    roles.some((role) => role.members.size > MAX_MEMBERS) ||
+    targets.some((target) => target.functions.size > MAX_FUNCTIONS);
 
-  const text =
-    `ACMA ${acma}: ${role_rows.length} role(s), ${target_rows.length} target(s) for ${scope} over blocks ${covered_from}..${covered_to}${
-      partial
-        ? ` (partial; reason=${reason}; deploy=${
-          deploy ?? "unknown"
-        }; indexed=${coverage_from}..${coverage_to})`
-        : ""
-    }`;
   return {
-    text,
-    structured: {
-      chain_id: ctx.chain_id,
-      run: ctx.run,
-      acma,
-      scope,
-      status,
-      partial,
-      stale: snap.stale,
-      reason,
-      truncated,
-      limits: LIMITS,
-      scan: {
-        from_block: covered_from,
-        to_block: covered_to,
-        indexed_to: snap.indexed_to,
-        head_block: snap.head_block,
-        deploy_block: deploy,
-        deploy_block_reason: deploy_unknown ? "deploy_block_unknown" : null,
-        lag_blocks: lag,
-        range_covered,
-        range_reason,
-      },
-      events: state.events.length,
-      roles: role_rows,
-      targets: target_rows,
-      last_error: snap.last_error,
+    ...roles_base(ctx, acma, scope),
+    status: summary.status,
+    partial: summary.partial,
+    stale: snapshot.stale,
+    reason: summary.reason,
+    truncated,
+    limits: LIMITS,
+    scan: {
+      ...scan_base(
+        range.covered_from,
+        range.covered_to,
+        snapshot,
+        range.lag,
+        range.deploy,
+      ),
+      deploy_block_reason: summary.deploy_unknown
+        ? "deploy_block_unknown"
+        : null,
+      range_covered: range.range_covered,
+      range_reason: summary.range_reason,
+      requested_from_block: range.want_from,
+      requested_to_block: range.want_to,
+      coverage_from_block: range.coverage_from,
+      coverage_to_block: range.coverage_to,
     },
+    events: state.events.length,
+    roles: role_rows,
+    targets: target_rows,
+    last_error: snapshot.last_error,
   };
 }
+
+/**
+ * `list_roles` — ACMA roles, members, targets and delays.
+ *
+ * Reads only the background index snapshot; it never fetches logs or resolves
+ * the ACMA deploy block in the request path. `from_block`/`to_block`/`window`
+ * are view filters over already-indexed coverage.
+ */
+export async function list_roles(
+  ctx: McpContext,
+  args: {
+    pool?: string;
+    from_block?: number;
+    to_block?: number;
+    window?: number;
+  },
+): Promise<RolesData> {
+  const reg = await ctx.registry();
+  if (reg.acma === 0n) {
+    throw tool_error("not_found", "acma_not_discovered", {});
+  }
+  const acma = hex(reg.acma);
+  const pool = args.pool ? await resolve_pool(ctx, args.pool) : undefined;
+  const scope = pool === undefined ? "all pools" : pool.name;
+  const snap = ctx.roles_index.snapshot();
+  const lag = lag_blocks(snap.head_block, snap.indexed_to);
+  const deploy = snap.deploy_block;
+
+  if (snap.state === null) {
+    return pending_roles_result(ctx, snap, acma, scope, lag, deploy);
+  }
+
+  const coverage_from = snap.from_block ?? 0;
+  const coverage_to = snap.indexed_to ?? coverage_from;
+  const want_to = args.to_block ?? coverage_to;
+  const want_from = args.from_block ??
+    (args.window !== undefined
+      ? Math.max(0, want_to - args.window)
+      : coverage_from);
+  if (want_from > want_to) {
+    throw tool_error("invalid_argument", "roles_range_inverted", {
+      from_block: want_from,
+      to_block: want_to,
+    });
+  }
+
+  const covered_from = Math.max(want_from, coverage_from);
+  const covered_to = Math.min(want_to, coverage_to);
+  const range_covered = want_from >= coverage_from && want_to <= coverage_to;
+  const has_overlap = covered_from <= covered_to;
+  const range: RolesRange = {
+    coverage_from,
+    coverage_to,
+    want_from,
+    want_to,
+    covered_from,
+    covered_to,
+    range_covered,
+    deploy,
+    lag,
+  };
+
+  if (!has_overlap) {
+    return outside_range_result(ctx, snap, acma, scope, range);
+  }
+
+  const state: AcmaState =
+    covered_from === coverage_from && covered_to === coverage_to
+      ? snap.state
+      : reconstruct(
+        snap.state.events.filter((e: AcmaEvent) =>
+          e.block >= covered_from && e.block <= covered_to
+        ),
+      );
+  return ready_roles_result(
+    ctx,
+    snap,
+    state,
+    reg,
+    acma,
+    scope,
+    pool?.address,
+    range,
+  );
+}
+
+function render_roles_result(data: RolesData): string {
+  if (data.roles === null) {
+    const {
+      requested_from_block,
+      requested_to_block,
+      coverage_from_block,
+      coverage_to_block,
+    } = data.scan;
+    if (
+      requested_from_block !== undefined &&
+      requested_to_block !== undefined &&
+      coverage_from_block !== undefined &&
+      coverage_to_block !== undefined
+    ) {
+      return render_list_roles_outside({
+        acma: data.acma,
+        want_from: requested_from_block,
+        want_to: requested_to_block,
+        coverage_from: coverage_from_block,
+        coverage_to: coverage_to_block,
+        scope: data.scope,
+      });
+    }
+    return render_list_roles_not_ready({
+      acma: data.acma,
+      status: data.status,
+      scope: data.scope,
+    });
+  }
+  return render_list_roles({
+    acma: data.acma,
+    role_count: data.roles.length,
+    target_count: data.targets?.length ?? 0,
+    scope: data.scope,
+    covered_from: data.scan.from_block ?? 0,
+    covered_to: data.scan.to_block ?? 0,
+    partial: data.partial,
+    reason: data.reason,
+    deploy: data.scan.deploy_block,
+    coverage_from: data.scan.coverage_from_block ?? 0,
+    coverage_to: data.scan.coverage_to_block ?? 0,
+  });
+}
+
+export const list_roles_tool = define_tool({
+  run: list_roles,
+  render: render_roles_result,
+});

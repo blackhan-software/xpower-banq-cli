@@ -2,13 +2,16 @@ import { ethers } from "ethers";
 
 import { read_wrapper_info } from "../contract/read/wrapper.ts";
 
-import { error_message, error_reason } from "../banq-mcp/mcp-errors.ts";
+import { error_reason } from "../banq-mcp/mcp-errors.ts";
 import { amount_of, hex, sanitize } from "./tool/amounts.ts";
 import { AGGREGATE_CONCURRENCY, map_limit } from "./tool/concurrency.ts";
 import { pool_contract, vault_contract } from "./tool/contracts.ts";
-import { all_pools, resolve_pool, select_pool_tokens } from "./tool/pool.ts";
+import { resolve_pool_scope, select_pool_tokens } from "./tool/pool.ts";
 import { decimals_of, symbol_of } from "./tool/token.ts";
-import type { Amount, McpContext, ToolOutput } from "./types.ts";
+import { define_tool } from "./tool/define.ts";
+import { error_parts } from "./tool/results.ts";
+import { render_get_vault } from "./prompts/summary.ts";
+import type { Amount, McpContext } from "./types.ts";
 
 type VaultFeeInfo = {
   entry: Amount;
@@ -46,48 +49,141 @@ type WrapperInfo = {
   delta_s: number;
 };
 
-async function read_uint(
-  contract: ethers.Contract,
-  name: string,
-): Promise<bigint> {
-  const methods = contract as unknown as Record<string, () => Promise<bigint>>;
-  const fn = methods[name];
-  if (fn === undefined) {
-    throw new Error(`contract has no ${name} method`);
-  }
-  return BigInt(await methods[name]());
-}
+type VaultAddressResult =
+  | { ok: true; address: string }
+  | { ok: false; reason: string; error: string };
 
-async function vault_snapshot(
-  ctx: McpContext,
-  pool: ethers.Contract,
-  token: bigint,
-  token_decimals: number,
-): Promise<{
+type VaultSnapshot = {
   vault: VaultInfo | null;
   reason: string | null;
   error?: string;
-}> {
+};
+
+type FeeResult = {
+  fee: VaultFeeInfo | null;
+  fee_reason: string | null;
+  fee_error?: string;
+};
+
+type PolResult = {
+  pol: Amount | null;
+  pol_fetchable: Amount | null;
+  pol_fetched: Amount | null;
+  pol_reason: string | null;
+  pol_error?: string;
+};
+
+type PolReaders = {
+  pol: () => Promise<bigint>;
+  fetchable: () => Promise<bigint>;
+  fetched: () => Promise<bigint>;
+};
+
+function snapshot_failure(reason: string, error: string): VaultSnapshot {
+  return { vault: null, reason, error };
+}
+
+async function resolve_vault_address(
+  pool: ethers.Contract,
+  token: bigint,
+): Promise<VaultAddressResult> {
   let raw_address: string;
   try {
     raw_address = String(await pool.vaultOf(hex(token)));
   } catch (e) {
-    return {
-      vault: null,
-      reason: error_reason(e),
-      error: sanitize(error_message(e), 256),
-    };
+    const parts = error_parts(e);
+    return { ok: false, reason: parts.reason, error: parts.error };
   }
-  let address: string;
   try {
-    address = ethers.getAddress(raw_address);
+    return { ok: true, address: ethers.getAddress(raw_address) };
   } catch (e) {
     return {
-      vault: null,
+      ok: false,
       reason: "invalid_vault_address",
-      error: sanitize(error_message(e), 256),
+      error: error_parts(e).error,
     };
   }
+}
+
+function pol_readers(V: ethers.Contract, run: McpContext["run"]): PolReaders {
+  if (run === "v11a") {
+    return {
+      pol: () => V.pols() as Promise<bigint>,
+      fetchable: () => V.polsHarvestable() as Promise<bigint>,
+      fetched: () => V.polsHarvested() as Promise<bigint>,
+    };
+  }
+  return {
+    pol: () => V.pol() as Promise<bigint>,
+    fetchable: () => V.polFetchable() as Promise<bigint>,
+    fetched: () => V.polFetched() as Promise<bigint>,
+  };
+}
+
+async function read_pol_value(read: () => Promise<bigint>): Promise<bigint> {
+  return BigInt(await read());
+}
+
+function parse_vault_fee(raw: ethers.Result): VaultFeeInfo {
+  return {
+    entry: amount_of(BigInt(raw[0] ?? 0n), 18),
+    entry_recipient: ethers.getAddress(String(raw[1] ?? "")),
+    exit: amount_of(BigInt(raw[2] ?? 0n), 18),
+    exit_recipient: ethers.getAddress(String(raw[3] ?? "")),
+    pol_fetchable_share: amount_of(BigInt(raw[4] ?? 0n), 18),
+  };
+}
+
+function read_vault_fee(
+  fee_res: PromiseSettledResult<ethers.Result>,
+): FeeResult {
+  if (fee_res.status === "fulfilled") {
+    try {
+      return {
+        fee: parse_vault_fee(fee_res.value),
+        fee_reason: null,
+      };
+    } catch (e) {
+      const parts = error_parts(e);
+      return { fee: null, fee_reason: parts.reason, fee_error: parts.error };
+    }
+  }
+  const parts = error_parts(fee_res.reason);
+  return { fee: null, fee_reason: parts.reason, fee_error: parts.error };
+}
+
+function read_vault_pol(
+  pol_res: PromiseSettledResult<bigint>,
+  fetchable_res: PromiseSettledResult<bigint>,
+  fetched_res: PromiseSettledResult<bigint>,
+  token_decimals: number,
+): PolResult {
+  const amount = (res: PromiseSettledResult<bigint>) =>
+    res.status === "fulfilled" ? amount_of(res.value, token_decimals) : null;
+  let pol_reason: string | null = null;
+  let pol_error: string | undefined;
+  for (const res of [pol_res, fetchable_res, fetched_res]) {
+    if (res.status === "rejected") {
+      const parts = error_parts(res.reason);
+      pol_reason = parts.reason;
+      pol_error = parts.error;
+      break;
+    }
+  }
+  return {
+    pol: amount(pol_res),
+    pol_fetchable: amount(fetchable_res),
+    pol_fetched: amount(fetched_res),
+    pol_reason,
+    ...(pol_error === undefined ? {} : { pol_error }),
+  };
+}
+
+async function read_vault_snapshot(
+  ctx: McpContext,
+  address: string,
+  token_decimals: number,
+): Promise<VaultSnapshot> {
   const V = vault_contract(ctx, address);
   try {
     const [
@@ -106,64 +202,22 @@ async function vault_snapshot(
       V.util() as Promise<bigint>,
     ]);
     const share_decimals = Number(share_decimals_raw);
+    const readers = pol_readers(V, ctx.run);
 
     const [fee_res, pol_res, fetchable_res, fetched_res] = await Promise
       .allSettled([
         V.fee() as Promise<ethers.Result>,
-        read_uint(
-          V,
-          ctx.run === "v11a" ? "pols" : "pol",
-        ),
-        read_uint(
-          V,
-          ctx.run === "v11a" ? "polsHarvestable" : "polFetchable",
-        ),
-        read_uint(
-          V,
-          ctx.run === "v11a" ? "polsHarvested" : "polFetched",
-        ),
+        read_pol_value(readers.pol),
+        read_pol_value(readers.fetchable),
+        read_pol_value(readers.fetched),
       ]);
-
-    let fee: VaultFeeInfo | null = null;
-    let fee_reason: string | null = null;
-    let fee_error: string | undefined;
-    if (fee_res.status === "fulfilled") {
-      try {
-        const raw = fee_res.value;
-        fee = {
-          entry: amount_of(BigInt(raw[0] ?? 0n), 18),
-          entry_recipient: ethers.getAddress(String(raw[1] ?? "")),
-          exit: amount_of(BigInt(raw[2] ?? 0n), 18),
-          exit_recipient: ethers.getAddress(String(raw[3] ?? "")),
-          pol_fetchable_share: amount_of(BigInt(raw[4] ?? 0n), 18),
-        };
-      } catch (e) {
-        fee_reason = error_reason(e);
-        fee_error = sanitize(error_message(e), 256);
-      }
-    } else {
-      fee_reason = error_reason(fee_res.reason);
-      fee_error = sanitize(error_message(fee_res.reason), 256);
-    }
-
-    const pol = pol_res.status === "fulfilled"
-      ? amount_of(pol_res.value, token_decimals)
-      : null;
-    const pol_fetchable = fetchable_res.status === "fulfilled"
-      ? amount_of(fetchable_res.value, token_decimals)
-      : null;
-    const pol_fetched = fetched_res.status === "fulfilled"
-      ? amount_of(fetched_res.value, token_decimals)
-      : null;
-    let pol_reason: string | null = null;
-    let pol_error: string | undefined;
-    for (const res of [pol_res, fetchable_res, fetched_res]) {
-      if (res.status === "rejected") {
-        pol_reason = error_reason(res.reason);
-        pol_error = sanitize(error_message(res.reason), 256);
-        break;
-      }
-    }
+    const fee_result = read_vault_fee(fee_res);
+    const pol_result = read_vault_pol(
+      pol_res,
+      fetchable_res,
+      fetched_res,
+      token_decimals,
+    );
 
     return {
       vault: {
@@ -174,24 +228,32 @@ async function vault_snapshot(
         total_assets: amount_of(BigInt(total_assets_raw), token_decimals),
         total_supply: amount_of(BigInt(total_supply_raw), share_decimals),
         util: amount_of(BigInt(util_raw), 18),
-        fee,
-        fee_reason,
-        pol,
-        pol_fetchable,
-        pol_fetched,
-        pol_reason,
-        ...(fee_error === undefined ? {} : { fee_error }),
-        ...(pol_error === undefined ? {} : { pol_error }),
+        fee: fee_result.fee,
+        fee_reason: fee_result.fee_reason,
+        ...(fee_result.fee_error === undefined
+          ? {}
+          : { fee_error: fee_result.fee_error }),
+        ...pol_result,
       },
       reason: null,
     };
   } catch (e) {
-    return {
-      vault: null,
-      reason: error_reason(e),
-      error: sanitize(error_message(e), 256),
-    };
+    const parts = error_parts(e);
+    return snapshot_failure(parts.reason, parts.error);
   }
+}
+
+async function vault_snapshot(
+  ctx: McpContext,
+  pool: ethers.Contract,
+  token: bigint,
+  token_decimals: number,
+): Promise<VaultSnapshot> {
+  const resolved = await resolve_vault_address(pool, token);
+  if (!resolved.ok) {
+    return snapshot_failure(resolved.reason, resolved.error);
+  }
+  return await read_vault_snapshot(ctx, resolved.address, token_decimals);
 }
 
 async function wrapper_snapshot(
@@ -228,11 +290,8 @@ async function wrapper_snapshot(
 export async function get_vault(
   ctx: McpContext,
   args: { pool?: string; token?: string },
-): Promise<ToolOutput> {
-  const pools = args.pool
-    ? [await resolve_pool(ctx, args.pool)]
-    : await all_pools(ctx);
-  const aggregate = args.pool === undefined;
+) {
+  const { pools, aggregate } = await resolve_pool_scope(ctx, args.pool);
   const block_number = await ctx.provider.getBlockNumber();
   const rows = await ctx.call(async () => {
     const selected = await select_pool_tokens(ctx, pools, args.token);
@@ -272,16 +331,16 @@ export async function get_vault(
       },
     );
   }, aggregate ? ctx.aggregate_timeout_ms : undefined);
-  const count = rows.reduce((n, p) => n + p.tokens.length, 0);
-  const text =
-    `Vaults for ${count} token(s) across ${rows.length} pool(s) at block ${block_number}`;
-  return {
-    text,
-    structured: {
-      chain_id: ctx.chain_id,
-      run: ctx.run,
-      block_number,
-      pools: rows,
-    },
+  const structured = {
+    chain_id: ctx.chain_id,
+    run: ctx.run,
+    block_number,
+    pools: rows,
   };
+  return structured;
 }
+
+export const get_vault_tool = define_tool({
+  run: get_vault,
+  render: render_get_vault,
+});

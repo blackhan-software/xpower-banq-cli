@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
 
-import { with_client } from "../test/mcp/client.ts";
+import { call_tool, with_client } from "../test/mcp/client.ts";
 
 Deno.test("mcp: tools/list exposes fourteen read-only tools", async () => {
   await with_client(async (client) => {
@@ -25,5 +25,20 @@ Deno.test("mcp: tools/list exposes fourteen read-only tools", async () => {
       assertEquals(tool.annotations?.readOnlyHint, true, tool.name);
       assert(tool.inputSchema, `${tool.name} has no input schema`);
     }
+  });
+});
+
+Deno.test("mcp: tool responses include text and structuredContent", async () => {
+  await with_client(async (client) => {
+    const result = await client.callTool({
+      name: "list_event_types",
+      arguments: {},
+    });
+    assertEquals(result.isError, false);
+    const content = result.content as Array<{ type: string; text: string }>;
+    assertEquals(content[0].type, "text");
+    assert(content[0].text.startsWith("Supported event types: "));
+    const data = await call_tool(client, "list_event_types", {});
+    assert(Array.isArray(data.events));
   });
 });

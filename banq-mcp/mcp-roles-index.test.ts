@@ -129,7 +129,7 @@ Deno.test("mcp roles index: query returns indexing without waiting", async () =>
   });
   // Deliberately do not start the background index.
   const out = await list_roles(ctx, {});
-  const data = out.structured as Record<string, unknown>;
+  const data = out as Record<string, unknown>;
   assertEquals(data.status, "indexing");
   assertEquals(data.reason, "indexing");
   assertEquals(data.roles, null);
@@ -447,7 +447,7 @@ Deno.test("mcp roles index: list_roles distinguishes deploy unknown and keeps er
     ctx.roles_index.start();
     await wait_for(() => ctx.roles_index.snapshot().last_error !== null);
     const out = await list_roles(ctx, {});
-    const data = out.structured as ListRolesData;
+    const data = out as ListRolesData;
     assertEquals(data.status, "partial");
     assertEquals(data.partial, true);
     assertEquals(data.reason, "deploy_block_unknown");
@@ -489,7 +489,7 @@ Deno.test("mcp roles index: list_roles marks capped role output as truncated", a
     ctx.roles_index.start();
     await wait_for(() => ctx.roles_index.snapshot().status === "ready");
     const out = await list_roles(ctx, {});
-    const data = out.structured as ListRolesData;
+    const data = out as ListRolesData;
     assertEquals(data.status, "ready");
     assertEquals(data.partial, false);
     assertEquals(data.truncated, true);
