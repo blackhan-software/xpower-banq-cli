@@ -129,7 +129,7 @@ Extension rules:
 
 A separate diagnostic/operations binary, `banq-idx/idx-main.ts`, built as `banq-idx` and shipped with the same release as `banq` and `banq-mcp`. It shares the signer-free `banq-idx/` library and is a persistent ACMA cache writer alongside `banq acma`.
 
-- **Commands**: `status` (read-only provider/cache inventory), `doctor` (config/provider/contract/cache write/integrity checks), `roles` (ACMA scan + cache update), `holders` (one-shot holder index), `events` (fixed-range event scan; no cursor support).
+- **Commands**: `status` (read-only provider/cache inventory), `doctor` (config/provider/contract/cache write/integrity checks), `roles` (ACMA scan + cache update), `holders` (Routescan holder list with one-shot RPC fallback), `events` (fixed-range event scan; no cursor support).
 - **Network**: default mainnet; `--mainnet` / `--testnet` / `--network` / `BANQ_IDX_NETWORK`.
 - **Permissions**: `--allow-env --allow-net --allow-read --allow-write`; no `ffi` or `sys`. CLI builds also grant `--allow-write` for the ACMA cache; MCP builds have no `--allow-write`.
 - **State ownership**: ACMA cache at `$XDG_CACHE_HOME/banq-cli/acma` (or platform equivalent), `${chainId}-${acma}.json`, atomic temp+rename writes. `banq acma` and `banq-idx roles` both read and update it. No cross-process lock; run one cache writer at a time.
@@ -240,7 +240,7 @@ the agent's toolbelt, never its signer.
 - **Address convention**: All addresses are `bigint` internally. `addressOf(n)` (aliased `x`) → checksummed hex. `abbressOf(n)` (aliased `y`) → abbreviated `0xABCD…1234`. CLI hex literals use `n` suffix (`0x123abcn`).
 - **Config**: YAML layers in `yml/` are loaded at runtime (`cfg/runtime.ts` shared by all three entry points; MCP and idx never apply signer keys to their process env) or flattened to dotenv by `cfg/generate.ts` for tests `--env`; `cfg/flatten.ts` is the single canonical inverse mapping. `RUN_VERSIONS`/`resolve_run_version` in `arg/types.ts` are canonical.
 - **All ethers.js Contract calls are async**, including view/pure functions — always `await`.
-- **RPC failover**: `provider.urls` feeds `function/provider-pool.ts` (sticky random endpoint, 60s cooldown + circular rotation on error); tokens/oracles are discovered from deployed pools, not env (`env/registry.ts`, memoized per `(chainId, run)`; `discover_clear()` resets for tests).
+- **RPC failover**: `provider.urls` feeds `function/provider-pool.ts` (sticky random endpoint, 60s cooldown + circular rotation on error); JSON-RPC batching is disabled (`batchMaxCount: 1`) because some endpoints cap total block range across a batch, deterministic `eth_getLogs` range-limit errors surface immediately for adaptive chunk shrinking instead of rotating endpoints, and ethers' internal HTTP 429 backoff is disabled so the pool can fail over immediately (including initial network detection). Tokens/oracles are discovered from deployed pools, not env (`env/registry.ts`, memoized per `(chainId, run)`; `discover_clear()` resets for tests).
 - **Universal flags**: `--json`/`-j` (output format), `--no-progress`/`-P` (suppress spinner; needed when piping `xpow-mine` → `xpow-mint`). `--provider-url`/`--rpc` replaces the entire provider ring (comma-separated), not appends.
 - **Secrets**: never pass `--private-key`/`-k` (deprecated, hidden, prints a warning, exposed via `ps`); use `PRIVATE_KEY` env/config or `--ledger`. `--testnet`/`--mainnet`/`--network` and `BANQ_NETWORK` select the network.
 - **PoW timeout**: Supply/borrow may need proof-of-work (default 300s timeout).

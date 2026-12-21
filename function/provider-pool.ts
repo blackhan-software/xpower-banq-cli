@@ -181,7 +181,10 @@ export class ProviderPool {
           }
           return result;
         } catch (e) {
-          if (is_contract_revert(method, e)) {
+          if (
+            is_contract_revert(method, e) ||
+            is_log_range_limit(method, e)
+          ) {
             throw e;
           }
           last_error = e;
@@ -297,7 +300,7 @@ export class ProviderPool {
       const url = this.urls[index];
       provider = this.factory(url);
       this.providers.set(index, provider);
-      this.senders.set(index, provider.send.bind(provider));
+      this.senders.set(index, raw_sender(provider));
       this.oners.set(index, provider.on.bind(provider));
       for (const [event, cbs] of this.pending_callbacks) {
         for (const cb of cbs) provider.on(event, cb);
@@ -307,16 +310,73 @@ export class ProviderPool {
   }
 }
 
+type LowLevelProvider = PooledProvider & {
+  _send?: (payload: unknown) => Promise<unknown>;
+  _getConnection?: () => unknown;
+  getRpcError?: (
+    payload: unknown,
+    response: unknown,
+  ) => Error;
+};
+
+/**
+ * Build a sender that performs one JSON-RPC call without starting ethers'
+ * provider network bootstrap. HTTP JSON-RPC providers expose `_send`; other
+ * providers (including test fakes) keep their normal `send`.
+ */
+function raw_sender(
+  provider: PooledProvider,
+): (method: string, params: unknown[]) => Promise<unknown> {
+  const raw = provider as LowLevelProvider;
+  if (
+    typeof raw._send !== "function" ||
+    typeof raw._getConnection !== "function"
+  ) {
+    return provider.send.bind(provider);
+  }
+  const low_send = raw._send.bind(raw);
+  return async (method, params) => {
+    const payload = { id: 1, jsonrpc: "2.0", method, params };
+    const responses = await low_send(payload);
+    const response = Array.isArray(responses) ? responses[0] : responses;
+    if (response !== null && typeof response === "object") {
+      const record = response as {
+        result?: unknown;
+        error?: unknown;
+      };
+      if ("error" in record) {
+        if (typeof raw.getRpcError === "function") {
+          throw raw.getRpcError(payload, record);
+        }
+        const message = typeof record.error === "object" &&
+            record.error !== null &&
+            "message" in record.error
+          ? String((record.error as { message?: unknown }).message)
+          : "JSON-RPC error";
+        throw Object.assign(new Error(message), {
+          info: { payload, error: record.error },
+        });
+      }
+      if ("result" in record) return record.result;
+    }
+    throw new Error("missing JSON-RPC response");
+  };
+}
+
 /**
  * Default provider constructor: WebSocket when the URL is `ws(s)://`,
  * otherwise HTTP JSON-RPC.
  */
-const PROVIDER_OPTIONS = { staticNetwork: true, cacheTimeout: -1 } as const;
+const PROVIDER_OPTIONS = {
+  staticNetwork: true,
+  cacheTimeout: -1,
+  // Keep concurrent eth_getLogs requests out of one JSON-RPC batch: some
+  // endpoints apply block-range limits to the sum across the batch.
+  batchMaxCount: 1,
+} as const;
 
 function defaultProviderFactory(url: string): PooledProvider {
-  return /wss?:\/\//i.test(url)
-    ? new ethers.WebSocketProvider(url, undefined, PROVIDER_OPTIONS)
-    : new ethers.JsonRpcProvider(url, undefined, PROVIDER_OPTIONS);
+  return createProviderFromUrl(url);
 }
 
 /**
@@ -326,9 +386,27 @@ function defaultProviderFactory(url: string): PooledProvider {
  * next send does not reuse a stale cached `getTransactionCount` nonce.
  */
 export function createProviderFromUrl(url: string): ethers.JsonRpcApiProvider {
-  return /wss?:\/\//i.test(url)
-    ? new ethers.WebSocketProvider(url, undefined, PROVIDER_OPTIONS)
-    : new ethers.JsonRpcProvider(url, undefined, PROVIDER_OPTIONS);
+  if (/wss?:\/\//i.test(url)) {
+    return new ethers.WebSocketProvider(url, undefined, PROVIDER_OPTIONS);
+  }
+  const provider = new ethers.JsonRpcProvider(url, undefined, PROVIDER_OPTIONS);
+  // Ethers retries HTTP 429 responses internally with long exponential
+  // backoff before surfacing them. Disable that so ProviderPool can rotate
+  // immediately instead of stalling network detection for tens of seconds.
+  const with_connection = provider as unknown as {
+    _getConnection?: () => {
+      setThrottleParams?: (p: { maxAttempts: number }) => void;
+    };
+  };
+  const original = with_connection._getConnection;
+  if (typeof original === "function") {
+    with_connection._getConnection = () => {
+      const connection = original.call(provider);
+      connection.setThrottleParams?.({ maxAttempts: 1 });
+      return connection;
+    };
+  }
+  return provider;
 }
 
 type ErrorInfo = {
@@ -384,6 +462,18 @@ function is_log_unsupported(e: unknown): boolean {
   const info = error_info(e);
   const text = `${message_of(e)} ${info?.responseBody ?? ""}`;
   return /range|not supported|maximum allowed|log response size|block span/i
+    .test(text);
+}
+
+/**
+ * @returns true when an `eth_getLogs` failure is a deterministic request-range
+ * limit that the scanner can resolve by shrinking its chunk.
+ */
+function is_log_range_limit(method: string, e: unknown): boolean {
+  if (method !== "eth_getLogs") return false;
+  const info = error_info(e);
+  const text = `${message_of(e)} ${info?.responseBody ?? ""}`;
+  return /block range.*(?:too large|maximum|exceed)|exceeds? the maximum of \d+ blocks|maximum of \d+ blocks/i
     .test(text);
 }
 

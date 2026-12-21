@@ -24,9 +24,9 @@ export default function help(): string {
     "  roles [--pool P000|--acma 0x...] [--from-block N] [--to-block N] [--max-blocks N] [--no-cache]",
     "                                           Scan/inspect ACMA roles and update the ACMA cache",
     "  holders <TOKEN> --mode supply|borrow [--pool P000] [--wrapped] [--limit N] [--page N]",
-    "                                           Run/inspect the one-shot holder index for a position",
+    "                                           Query Routescan holders with one-shot RPC fallback",
     "  events [--pool P000] [--token TOKEN] [--user 0x...] [--type NAME]... [--from-block N] [--to-block N]",
-    "         [--from ISO] [--to ISO] [--order asc|desc] [--limit N]",
+    "         [--from ISO] [--to ISO] [--order asc|desc] [--limit N] [--max-blocks N] [--timeout MS]",
     "                                           Run a fixed-range event scan and report scan metadata",
   ].join("\n");
 }

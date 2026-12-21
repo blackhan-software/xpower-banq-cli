@@ -9,6 +9,7 @@ import {
 import { type Network, resolve_network } from "../cfg/network.ts";
 import type { Config } from "../cfg/types.ts";
 import { acma_cache_dir } from "../banq-idx/acma/acma-cache.ts";
+import { RoutescanHolderList } from "../banq-idx/holders/routescan.ts";
 import { IndexError } from "../banq-idx/engine/error.ts";
 import { discover, type Registry } from "../env/registry.ts";
 import { provider_ring } from "../function/provider.ts";
@@ -85,6 +86,7 @@ export type IdxContextOptions = {
   chain_id?: number;
   timeout_ms?: number;
   cache_root?: string;
+  routescan?: RoutescanHolderList;
   now?: () => number;
   destroy?: () => void;
   registry?: () => Promise<Registry>;
@@ -115,6 +117,9 @@ export function idx_context(options: IdxContextOptions): IdxContext {
         () => new IndexError("timeout", `command exceeded ${ms}ms`),
       ),
     cache_root: options.cache_root ?? acma_cache_dir(),
+    ...(options.routescan === undefined
+      ? {}
+      : { routescan: options.routescan }),
     now: options.now ?? (() => Date.now()),
     destroy: options.destroy ?? (() => {}),
   };
@@ -148,6 +153,12 @@ export async function open_idx_context(
         `RPC serves chain ${network.chainId}, expected ${chain_id} (${options.network})`,
       );
     }
+    const routescan = new RoutescanHolderList({
+      network: options.network,
+      chain_id,
+      api_key: Deno.env.get("BANQ_ROUTESCAN_API_KEY") ??
+        Deno.env.get("ROUTESCAN_API_KEY"),
+    });
     return idx_context({
       network: options.network,
       run: options.run,
@@ -157,8 +168,12 @@ export async function open_idx_context(
       chain_id,
       timeout_ms: options.timeout_ms,
       cache_root: options.cache_root,
+      routescan,
       now: options.now,
-      destroy: ring.destroy,
+      destroy: () => {
+        ring.destroy();
+        routescan.clear();
+      },
     });
   } catch (e) {
     ring.destroy();

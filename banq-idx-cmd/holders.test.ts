@@ -16,6 +16,7 @@ import {
   HolderTestProvider,
   transfer_log,
 } from "../test/mcp/holder-provider.ts";
+import { RoutescanHolderList } from "../banq-idx/holders/routescan.ts";
 import { parse } from "./args.ts";
 import { idx_context } from "./context.ts";
 import { holders } from "./holders.ts";
@@ -116,6 +117,108 @@ Deno.test("idx holders: supply target returns snapshot metadata and rows", async
         .sort(),
       listing_before,
     );
+  } finally {
+    ctx.destroy();
+    Deno.removeSync(ctx.cache_root, { recursive: true });
+  }
+});
+
+Deno.test("idx holders: uses Routescan when available", async () => {
+  const provider = provider_for(addr(S_POS_A), 0x5001n, 1_000n * WAD);
+  const routescan = new RoutescanHolderList({
+    network: "testnet",
+    chain_id: 43113,
+    fetch: () =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            status: "1",
+            result: [{
+              TokenHolderAddress: addr(0x5001n),
+              TokenHolderQuantity: (1_000n * WAD).toString(),
+            }],
+          }),
+          { status: 200 },
+        ),
+      ),
+  });
+  const ctx = idx_context({
+    network: "testnet",
+    run: RUN,
+    config: CONFIG,
+    provider,
+    cache_root: Deno.makeTempDirSync(),
+    registry: () => Promise.resolve(fixture_registry()),
+    routescan,
+  });
+  try {
+    const result = await holders(
+      ctx,
+      parse([
+        "holders",
+        "APOW",
+        "--mode",
+        "supply",
+        "--pool",
+        "P000",
+        "--limit",
+        "10",
+        "--page",
+        "1",
+      ]),
+    );
+    const data = result.data as {
+      source: string;
+      cached: boolean;
+      partial: boolean;
+      holders: { address: string; raw: string }[];
+      snapshot: { status: string; partial: boolean };
+    };
+    assertEquals(data.source, "routescan");
+    assertEquals(data.cached, false);
+    assertEquals(data.partial, false);
+    assertEquals(data.snapshot.status, "ready");
+    assertEquals(data.holders.length, 1);
+    assertEquals(data.holders[0].address, addr(0x5001n));
+    assertEquals(data.holders[0].raw, (1_000n * WAD).toString());
+    assertEquals(result.text.includes("source=routescan"), true);
+  } finally {
+    ctx.destroy();
+    Deno.removeSync(ctx.cache_root, { recursive: true });
+  }
+});
+
+Deno.test("idx holders: falls back to RPC when Routescan is unavailable", async () => {
+  const provider = provider_for(addr(S_POS_A), 0x5001n, 1_000n * WAD);
+  const routescan = new RoutescanHolderList({
+    network: "testnet",
+    chain_id: 43113,
+    fetch: () => Promise.resolve(new Response("unavailable", { status: 503 })),
+  });
+  const ctx = idx_context({
+    network: "testnet",
+    run: RUN,
+    config: CONFIG,
+    provider,
+    cache_root: Deno.makeTempDirSync(),
+    registry: () => Promise.resolve(fixture_registry()),
+    routescan,
+  });
+  try {
+    const result = await holders(
+      ctx,
+      parse(["holders", "APOW", "--mode", "supply", "--pool", "P000"]),
+    );
+    const data = result.data as {
+      source: string;
+      snapshot: { status: string; holder_count: number | null };
+      holders: { address: string }[];
+    };
+    assertEquals(data.source, "rpc");
+    assertEquals(data.snapshot.status, "ready");
+    assertEquals(data.snapshot.holder_count, 1);
+    assertEquals(data.holders[0].address, addr(0x5001n));
+    assertEquals(result.text.includes("source=rpc"), true);
   } finally {
     ctx.destroy();
     Deno.removeSync(ctx.cache_root, { recursive: true });

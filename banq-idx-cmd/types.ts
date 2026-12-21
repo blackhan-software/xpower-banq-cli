@@ -5,6 +5,7 @@ import type { RunVersion } from "../arg/types.ts";
 import type { Config } from "../cfg/types.ts";
 import type { Network } from "../cfg/network.ts";
 import type { Registry } from "../env/registry.ts";
+import type { RoutescanHolderList } from "../banq-idx/holders/routescan.ts";
 
 export type IdxContext = {
   network: Network;
@@ -16,6 +17,7 @@ export type IdxContext = {
   registry: () => Promise<Registry>;
   call: <T>(fn: () => Promise<T>, timeout_ms?: number) => Promise<T>;
   cache_root: string;
+  routescan?: RoutescanHolderList;
   now: () => number;
   destroy: () => void;
 };

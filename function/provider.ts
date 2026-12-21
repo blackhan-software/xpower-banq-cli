@@ -29,7 +29,10 @@ export type ProviderRing = {
  * @param urls — RPC endpoints (http/https/ws/wss)
  * @throws when `urls` contains no usable endpoint
  */
-export function provider_ring(urls: string[]): ProviderRing {
+export function provider_ring(
+  urls: string[],
+  options: { start_index?: number } = {},
+): ProviderRing {
   const unique = [...new Set(urls.map((u) => u.trim()).filter(Boolean))];
   const [first] = unique;
   if (first === undefined) {
@@ -39,10 +42,35 @@ export function provider_ring(urls: string[]): ProviderRing {
     const provider = createProviderFromUrl(first);
     return { provider, destroy: () => provider.destroy() };
   }
-  const pool = new ProviderPool(unique);
+  const pool = new ProviderPool(unique, undefined, {
+    start_index: options.start_index,
+  });
   const primary = pool.active() as unknown as Record<string, unknown>;
   primary.send = (method: string, params: unknown[]) =>
     pool.send(method, params);
+  // ethers' initial network detection calls the private `_send` primitive
+  // directly, bypassing `send`. Route it through the pool as well so an
+  // unhealthy starting endpoint does not block startup.
+  primary._send = async (payload: unknown): Promise<unknown[]> => {
+    if (Array.isArray(payload)) {
+      const results: unknown[] = [];
+      for (const item of payload) {
+        results.push(
+          ...await (primary._send as (p: unknown) => Promise<
+            unknown[]
+          >)(item),
+        );
+      }
+      return results;
+    }
+    const request = payload as {
+      id?: unknown;
+      method: string;
+      params?: unknown[];
+    };
+    const result = await pool.send(request.method, request.params ?? []);
+    return [{ id: request.id, jsonrpc: "2.0", result }];
+  };
   primary.destroy = () => pool.destroy();
   primary.on = (event: string, cb: (...args: unknown[]) => void) => {
     pool.on(event, cb);

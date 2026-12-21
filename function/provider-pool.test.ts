@@ -204,6 +204,40 @@ Deno.test("provider-pool: non-revert eth_call failure still fails over", async (
   assertEquals(good.calls(), 1);
 });
 
+Deno.test("provider-pool: getLogs range limit surfaces immediately without failover", async () => {
+  const limited = fake((method) => {
+    if (method === "eth_getLogs") {
+      throw error_with(
+        "block range too large: total block range exceeds the maximum of 100 blocks",
+      );
+    }
+    return "simple";
+  });
+  const other = fake(() => "ok");
+  const pool = new ProviderPool(
+    ["a", "b"],
+    (url) => (url === "a" ? limited.provider : other.provider),
+    {
+      start_index: 0,
+      cooldown_ms: 10_000,
+      base_backoff_ms: 1,
+      max_backoff_ms: 2,
+      max_cycles: 3,
+    },
+  );
+  await assertRejects(
+    () => pool.send("eth_getLogs", []),
+    Error,
+    "maximum of 100 blocks",
+  );
+  assertEquals(limited.calls(), 1);
+  assertEquals(other.calls(), 0);
+  // The endpoint was not cooled or marked log-incapable by the range error.
+  assertEquals(await pool.send("eth_blockNumber", []), "simple");
+  assertEquals(limited.calls(), 2);
+  assertEquals(other.calls(), 0);
+});
+
 Deno.test("provider-pool: marks getLogs-incapable provider and skips it", async () => {
   const no_logs = fake((method) => {
     if (method === "eth_getLogs") {

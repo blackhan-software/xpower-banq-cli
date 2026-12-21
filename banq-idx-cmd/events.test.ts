@@ -120,6 +120,52 @@ Deno.test("idx events: scans range and reports enriched events + scan metadata",
   }
 });
 
+Deno.test("idx events: honors --max-blocks and --timeout", async () => {
+  const provider = provider_with_supplies();
+  const ctx = ctx_for(provider);
+  try {
+    const result = await events(
+      ctx,
+      parse([
+        "events",
+        "--pool",
+        "P000",
+        "--type",
+        "pool.supply",
+        "--from-block",
+        "0",
+        "--to-block",
+        "200",
+        "--max-blocks",
+        "50",
+        "--timeout",
+        "5000",
+        "--limit",
+        "10",
+      ]),
+    );
+    const data = result.data as {
+      events: { block: { number: number } }[];
+      scan: {
+        complete: boolean;
+        stopped_by: string;
+        chunks: number;
+        scanned_from_block: number | null;
+        scanned_to_block: number | null;
+      };
+    };
+    assertEquals(data.events.map((event) => event.block.number), [190]);
+    assertEquals(data.scan.complete, false);
+    assertEquals(data.scan.stopped_by, "budget");
+    assertEquals(data.scan.chunks, 1);
+    assertEquals(data.scan.scanned_from_block, 151);
+    assertEquals(data.scan.scanned_to_block, 200);
+  } finally {
+    ctx.destroy();
+    Deno.removeSync(ctx.cache_root, { recursive: true });
+  }
+});
+
 Deno.test("idx events: limit reports incomplete page without cursor", async () => {
   const provider = provider_with_supplies();
   const ctx = ctx_for(provider);
