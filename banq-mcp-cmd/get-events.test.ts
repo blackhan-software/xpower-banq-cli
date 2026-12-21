@@ -94,6 +94,37 @@ Deno.test("mcp get_events: repeated default queries reuse the resolved range", a
   );
 });
 
+Deno.test("mcp get_events: repeated explicit queries reuse cached finalized chunks", async () => {
+  const provider = new EventTestProvider();
+  provider.logs = [supply(provider, 20), supply(provider, 40)];
+  await with_client(
+    async (client) => {
+      const args = {
+        types: ["pool.supply"],
+        from_block: 10,
+        to_block: 50,
+        limit: 100,
+      };
+      const first = await call_tool(client, "get_events", args);
+      assertEquals(
+        first.events.map((e: any) => e.block.number),
+        [40, 20],
+      );
+      const calls = provider.get_log_calls;
+      assert(calls > 0);
+      const second = await call_tool(client, "get_events", args);
+      assertEquals(provider.get_log_calls, calls);
+      assertEquals(
+        second.events.map((e: any) => e.block.number),
+        [40, 20],
+      );
+      assertEquals(second.scan.complete, true);
+    },
+    undefined,
+    { provider },
+  );
+});
+
 class SlowBlockProvider extends EventTestProvider {
   readonly delay_ms: number;
 

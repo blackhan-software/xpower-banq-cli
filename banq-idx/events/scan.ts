@@ -8,6 +8,7 @@ import type {
   EventFamily,
 } from "../../contract/events/event-catalogue.ts";
 import { shrink_chunk } from "../scan/log-scan.ts";
+import type { EventChunkCache } from "./cache.ts";
 import { ChunkTuner } from "./chunk-tuner.ts";
 export { ChunkTuner, type ChunkTunerOptions } from "./chunk-tuner.ts";
 
@@ -51,6 +52,10 @@ export type EventScanOptions = {
   deadline_ms?: number;
   request_timeout_ms?: number;
   now?: () => number;
+  /** Optional in-memory raw-log cache shared across scans. */
+  cache?: EventChunkCache;
+  /** Highest block that is safe to cache; omit to disable cache use. */
+  cache_max_block?: number;
 };
 
 export type EventScanHit = {
@@ -88,6 +93,18 @@ function compare_logs(direction: ScanDirection) {
     const index_diff = a_index - b_index;
     return direction === "asc" ? index_diff : -index_diff;
   };
+}
+
+function logs_in_range(
+  logs: readonly ethers.Log[],
+  from: number,
+  to: number,
+): ethers.Log[] {
+  if (logs.length === 0) return [];
+  return logs.filter((log) => {
+    const block = Number(log.blockNumber);
+    return block >= from && block <= to;
+  });
 }
 
 function past_start(
@@ -231,6 +248,10 @@ export async function scan_events(
     };
   }
 
+  const cache = options.cache;
+  const cache_key = cache !== undefined && options.cache_max_block !== undefined
+    ? cache.signature(groups)
+    : null;
   const compare = compare_logs(options.direction);
   const position = (): ScanPosition => ({
     block: cursor,
@@ -284,60 +305,124 @@ export async function scan_events(
     let chunk_from = 0;
     let chunk_to = 0;
     let raw_logs: ethers.Log[] = [];
-    while (true) {
-      const remaining_deadline = deadline - now();
-      if (remaining_deadline <= 0) return budget_result(chunk_start);
-      const width = tuner.next_width(budget_left, remaining_deadline);
-      if (width <= 0) return budget_result(chunk_start);
-      if (options.direction === "desc") {
-        chunk_to = cursor;
-        chunk_from = Math.max(options.from_block, chunk_to - width + 1);
-      } else {
-        chunk_from = cursor;
-        chunk_to = Math.min(options.to_block, chunk_from + width - 1);
-      }
-      const current_width = chunk_to - chunk_from + 1;
-      const full_width = current_width === tuner.current;
-      const request_timeout = options.request_timeout_ms ??
-        Number.POSITIVE_INFINITY;
-      const timeout_ms = Math.min(remaining_deadline, request_timeout);
-      const deadline_limited = Number.isFinite(remaining_deadline) &&
-        remaining_deadline <= request_timeout;
-      const request_started = now();
-      try {
-        const batches = await race_timeout(
-          map_limit(
-            groups,
-            4,
-            (group) =>
-              fetch_group_logs(
-                options.provider,
-                group,
-                group.addresses,
-                chunk_from,
-                chunk_to,
-              ),
-          ),
-          timeout_ms,
-        );
-        raw_logs = batches.flat();
-        tuner.record_success(
-          current_width,
-          Math.max(0, now() - request_started),
-          current_width,
-          full_width,
-        );
-        break;
-      } catch (e) {
-        if (e instanceof ScanTimeoutError) {
-          if (deadline_limited || current_width <= 1) {
-            return budget_result(chunk_start);
-          }
-          tuner.record_timeout(current_width, timeout_ms);
+    let cache_hit = false;
+
+    if (cache !== undefined && cache_key !== null) {
+      const cached = cache.slice_from(
+        cache_key,
+        cursor,
+        options.direction,
+        options.from_block,
+        options.to_block,
+      );
+      if (cached !== null) {
+        cache_hit = true;
+        if (options.direction === "desc") {
+          chunk_to = Math.min(cached.to, cursor, options.to_block);
+          chunk_from = Number.isFinite(budget_left)
+            ? Math.max(cached.from, chunk_to - budget_left + 1)
+            : cached.from;
         } else {
-          const next = shrink_chunk(current_width, e);
-          if (next === null) throw e;
-          tuner.record_range_shrink(next);
+          chunk_from = cached.from;
+          chunk_to = Number.isFinite(budget_left)
+            ? Math.min(cached.to, chunk_from + budget_left - 1)
+            : cached.to;
+        }
+        raw_logs = logs_in_range(cached.logs, chunk_from, chunk_to);
+      }
+    }
+
+    if (!cache_hit) {
+      while (true) {
+        const remaining_deadline = deadline - now();
+        if (remaining_deadline <= 0) return budget_result(chunk_start);
+        const width = tuner.next_width(budget_left, remaining_deadline);
+        if (width <= 0) return budget_result(chunk_start);
+        if (options.direction === "desc") {
+          chunk_to = cursor;
+          chunk_from = Math.max(options.from_block, chunk_to - width + 1);
+        } else {
+          chunk_from = cursor;
+          chunk_to = Math.min(options.to_block, chunk_from + width - 1);
+        }
+        if (cache !== undefined && cache_key !== null) {
+          if (options.direction === "desc") {
+            const boundary = cache.boundary_below(
+              cache_key,
+              cursor,
+              options.from_block,
+            );
+            if (boundary !== null) {
+              chunk_from = Math.max(chunk_from, boundary + 1);
+            }
+          } else {
+            const boundary = cache.boundary_above(
+              cache_key,
+              cursor,
+              options.to_block,
+            );
+            if (boundary !== null) {
+              chunk_to = Math.min(chunk_to, boundary - 1);
+            }
+          }
+        }
+        const current_width = chunk_to - chunk_from + 1;
+        const full_width = current_width === tuner.current;
+        const request_timeout = options.request_timeout_ms ??
+          Number.POSITIVE_INFINITY;
+        const timeout_ms = Math.min(remaining_deadline, request_timeout);
+        const deadline_limited = Number.isFinite(remaining_deadline) &&
+          remaining_deadline <= request_timeout;
+        const request_started = now();
+        try {
+          const batches = await race_timeout(
+            map_limit(
+              groups,
+              4,
+              (group) =>
+                fetch_group_logs(
+                  options.provider,
+                  group,
+                  group.addresses,
+                  chunk_from,
+                  chunk_to,
+                ),
+            ),
+            timeout_ms,
+          );
+          raw_logs = batches.flat();
+          tuner.record_success(
+            current_width,
+            Math.max(0, now() - request_started),
+            current_width,
+            full_width,
+          );
+          if (
+            cache !== undefined && cache_key !== null &&
+            options.cache_max_block !== undefined
+          ) {
+            const store_to = Math.min(chunk_to, options.cache_max_block);
+            if (store_to >= chunk_from) {
+              cache.put(
+                cache_key,
+                chunk_from,
+                store_to,
+                logs_in_range(raw_logs, chunk_from, store_to),
+              );
+            }
+          }
+          break;
+        } catch (e) {
+          if (e instanceof ScanTimeoutError) {
+            if (deadline_limited || current_width <= 1) {
+              return budget_result(chunk_start);
+            }
+            tuner.record_timeout(current_width, timeout_ms);
+          } else {
+            const next = shrink_chunk(current_width, e);
+            if (next === null) throw e;
+            tuner.record_range_shrink(next);
+          }
         }
       }
     }

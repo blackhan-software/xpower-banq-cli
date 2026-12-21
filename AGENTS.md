@@ -222,7 +222,13 @@ the agent's toolbelt, never its signer.
   (slow requests shrink the chunk and yield an incomplete cursor page), and an
   adaptive per-context chunk tuner grows chunks on fast responses, shrinks to fit
   the remaining deadline, and persists learned size across cursor pages; child
-  contract discovery is cached per pool/family. Timestamp resolution calibrates
+  contract discovery is cached per pool/family. `EventSource` also keeps a
+  bounded in-memory raw-log chunk cache (`events/cache.ts`) keyed by scan fetch
+  shape and absolute block intervals; only complete successful chunks below a
+  12-block confirmation margin (including empty coverage) are cached, reorgs
+  clear it, and default queries still scan the shifting head/confirmation tail
+  and uncovered gaps. The cache is process-local and never persisted. Timestamp
+  resolution calibrates
   a recent block rate, estimates the target block and brackets with exponential
   probes and guarded interpolation, avoiding pruned history; out-of-history
   timestamps return structured `not_found` guidance.

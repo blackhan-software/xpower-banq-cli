@@ -12,6 +12,7 @@ import type {
   DecodedEvent,
   EventFamily,
 } from "../../contract/events/event-catalogue.ts";
+import { EventChunkCache } from "./cache.ts";
 import { ChunkTuner, type EventScanHit } from "./scan.ts";
 import { iso } from "../../function/iso.ts";
 import { map_limit } from "../../function/map-limit.ts";
@@ -28,6 +29,7 @@ export const DEFAULT_EVENT_MAX_BLOCKS = 100_000;
 export const DEFAULT_EVENT_REQUEST_TIMEOUT_MS = 8_000;
 export const DEFAULT_BLOCK_RETRY_ATTEMPTS = 3;
 export const DEFAULT_BLOCK_RETRY_MS = 100;
+export const DEFAULT_EVENT_CACHE_CONFIRMATIONS = 12;
 const BLOCK_CACHE_CONFIRMATIONS = 12;
 const HEAD_FALLBACK_BLOCKS = 5;
 /** Conservative Avalanche C-Chain block interval for timestamp probes. */
@@ -84,6 +86,8 @@ export type EventSourceOptions = {
   block_retry_ms?: number;
   now?: () => number;
   window_days?: number;
+  event_cache?: EventChunkCache;
+  cache_confirmations?: number;
 };
 
 export class EventSource {
@@ -102,6 +106,9 @@ export class EventSource {
   readonly #block_retry_ms: number;
   readonly #now: () => number;
   readonly #window_days: number;
+  readonly #event_cache: EventChunkCache;
+  readonly #cache_confirmations: number;
+  #latest_head_block: number | null = null;
   readonly #blocks = new Map<number, BlockInfo>();
   readonly #blocks_inflight = new Map<number, Promise<BlockInfo>>();
   readonly #default_ranges = new Map<string, number>();
@@ -142,6 +149,29 @@ export class EventSource {
     );
     this.#now = options.now ?? (() => Date.now());
     this.#window_days = options.window_days ?? DEFAULT_EVENT_WINDOW_DAYS;
+    this.#event_cache = options.event_cache ?? new EventChunkCache();
+    this.#cache_confirmations = Math.max(
+      0,
+      Math.floor(
+        options.cache_confirmations ?? DEFAULT_EVENT_CACHE_CONFIRMATIONS,
+      ),
+    );
+  }
+
+  get event_cache(): EventChunkCache {
+    return this.#event_cache;
+  }
+
+  /**
+   * Highest block safe to cache, or null before a head has been observed.
+   */
+  cache_max_block(): number | null {
+    if (this.#latest_head_block === null) return null;
+    return this.#latest_head_block - this.#cache_confirmations;
+  }
+
+  clear_event_cache(): void {
+    this.#event_cache.clear();
   }
 
   get chunk_blocks(): number {
@@ -248,6 +278,7 @@ export class EventSource {
   async verify_anchor(block: number, hash: string): Promise<void> {
     const current = await this.read_block(block, true);
     if (current.hash.toLowerCase() !== hash.toLowerCase()) {
+      this.#event_cache.clear();
       throw new IndexError(
         "reorged",
         `anchor block ${block} changed; restart the query`,
@@ -475,6 +506,9 @@ export class EventSource {
 
     const head_info = await this.#head_block();
     const head = head_info.number;
+    this.#latest_head_block = this.#latest_head_block === null
+      ? head
+      : Math.max(this.#latest_head_block, head);
     for (const number of [...this.#blocks.keys()]) {
       if (number > head - BLOCK_CACHE_CONFIRMATIONS) {
         this.#blocks.delete(number);
@@ -924,6 +958,7 @@ export class EventSource {
         block !== undefined && event.block_hash !== null &&
         block.hash.toLowerCase() !== event.block_hash.toLowerCase()
       ) {
+        this.#event_cache.clear();
         throw new IndexError(
           "reorged",
           `block ${event.block_number} changed during the scan`,

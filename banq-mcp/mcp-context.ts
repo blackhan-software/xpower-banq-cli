@@ -191,6 +191,7 @@ export function context(options: ContextOptions): McpContext {
     roles_index.stop();
     routescan.clear();
     holders_index.stop();
+    events.clear_event_cache();
     options.destroy?.();
   };
 

@@ -429,6 +429,8 @@ export async function get_events(
         deadline_ms: Math.min(ctx.events.deadline_ms, remaining_scan),
         request_timeout_ms: ctx.events.request_timeout_ms,
         now: ctx.events.now,
+        cache: ctx.events.event_cache,
+        cache_max_block: ctx.events.cache_max_block() ?? undefined,
       });
 
       const remaining_enrich = TOOL_TIMEOUT_MS -
