@@ -101,16 +101,20 @@ async function healthy_fork_urls(urls: string[]): Promise<string[]> {
   return healthy;
 }
 
+type LaunchedAnvil = { url: string; stop: () => void };
+
 /**
- * Spawn an Anvil instance forking the configured RPC endpoint(s).
- * Returns helpers for test setup/teardown.
+ * Spawn one Anvil instance forking a single RPC endpoint.
  */
-export async function startAnvil(): Promise<AnvilInstance> {
-  const port = 10000 + Math.floor(Math.random() * 50000);
-  const urls = await healthy_fork_urls(fork_urls());
+async function launch_anvil(
+  fork_url: string,
+  port: number,
+): Promise<LaunchedAnvil> {
+  const url = `http://127.0.0.1:${port}`;
   const cmd = new Deno.Command("anvil", {
     args: [
-      ...urls.flatMap((fork_url) => ["--fork-url", fork_url]),
+      "--fork-url",
+      fork_url,
       "--port",
       `${port}`,
       "--silent",
@@ -126,7 +130,6 @@ export async function startAnvil(): Promise<AnvilInstance> {
     stderr: "piped",
   });
   const child = cmd.spawn();
-  const url = `http://127.0.0.1:${port}`;
 
   const exit_state: { status: Deno.CommandStatus | null } = { status: null };
   void child.status.then((status) => {
@@ -209,6 +212,35 @@ export async function startAnvil(): Promise<AnvilInstance> {
         (details === "" ? "" : `:\n${details}`),
     );
   }
+
+  return { url, stop };
+}
+
+/**
+ * Spawn an Anvil instance forking the configured RPC endpoint(s).
+ * Tries healthy endpoints one at a time so a rate-limited endpoint does not
+ * poison round-robin requests and the next endpoint can be used as fallback.
+ * Returns helpers for test setup/teardown.
+ */
+export async function startAnvil(): Promise<AnvilInstance> {
+  const urls = await healthy_fork_urls(fork_urls());
+  const failures: string[] = [];
+  let launched: LaunchedAnvil | null = null;
+  for (const fork_url of urls) {
+    const port = 10000 + Math.floor(Math.random() * 50000);
+    try {
+      launched = await launch_anvil(fork_url, port);
+      break;
+    } catch (e) {
+      failures.push(
+        `${fork_url}: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    }
+  }
+  if (launched === null) {
+    throw new Error(`anvil failed to start:\n${failures.join("\n")}`);
+  }
+  const { url, stop } = launched;
 
   const rpc = async (
     method: string,
