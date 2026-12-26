@@ -11,7 +11,7 @@
     "npm:@ledgerhq/hw-transport-node-hid@^6.33.5": "6.33.5",
     "npm:@modelcontextprotocol/sdk@1.32.3": "1.32.3_zod@4.6.7",
     "npm:decimal.js@^10.6.0": "10.6.0",
-    "npm:ethers@^6.17.0": "6.17.0",
+    "npm:ethers@^6.18.0": "6.18.0",
     "npm:zod@4.6.7": "4.6.7"
   },
   "jsr": {
@@ -615,8 +615,8 @@
     "etag@1.8.1": {
       "integrity": "sha512-aIL5Fx7mawVa300al2BnEE4iNvo1qETxLrPI/o05L7z6go7fCw1J6EQmbK4FmJ2AS7kgVF/KEZWufBfdClMcPg=="
     },
-    "ethers@6.17.0": {
-      "integrity": "sha512-BpyrpIPJ3ydEVow8zGaz1DuPS7YU8DcWxuBnY9a0UA/lvAPwrMr+EPXsfrul628SRaekPNeIM4UFh/91GWZang==",
+    "ethers@6.18.0": {
+      "integrity": "sha512-8h6PNqxNls7A0cUxA3hjJrAYj01L/BKYueh4GHHS2nFB1NeNuMkf+9pBNoNsE84i/Tf5xqHy9SMn66A08zmlrQ==",
       "dependencies": [
         "@adraffy/ens-normalize",
         "@noble/curves",
@@ -1242,8 +1242,8 @@
     "wrappy@1.0.2": {
       "integrity": "sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ=="
     },
-    "ws@8.21.0": {
-      "integrity": "sha512-Vsp28b7DRcimFQvrqu2Wek3z1iYxDCWqHYB8Qsnk/S4RfaCQzPGPyBNuVjJV3cd6UiKtUtp6sNM77gWvzcCH+g=="
+    "ws@8.23.1": {
+      "integrity": "sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA=="
     },
     "zod-to-json-schema@3.25.2_zod@4.6.7": {
       "integrity": "sha512-O/PgfnpT1xKSDeQYSCfRI5Gy3hPf91mKVDuYLUHZJMiDFptvP41MSnWofm8dnCm0256ZNfZIM7DSzuSMAFnjHA==",
@@ -1268,7 +1268,7 @@
         "npm:@ledgerhq/hw-transport-node-hid@^6.33.5",
         "npm:@modelcontextprotocol/sdk@1.32.3",
         "npm:decimal.js@^10.6.0",
-        "npm:ethers@^6.17.0",
+        "npm:ethers@^6.18.0",
         "npm:zod@4.6.7"
       ],
       "overrides": {
