@@ -25,14 +25,14 @@
     "name": "MAX_BORROW_ID",
     "inputs": [
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       }
     ],
     "outputs": [
       {
-        "name": "id",
+        "name": "id_",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -44,14 +44,14 @@
     "name": "MAX_SUPPLY_ID",
     "inputs": [
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       }
     ],
     "outputs": [
       {
-        "name": "id",
+        "name": "id_",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -63,14 +63,14 @@
     "name": "MIN_BORROW_ID",
     "inputs": [
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       }
     ],
     "outputs": [
       {
-        "name": "id",
+        "name": "id_",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -82,14 +82,14 @@
     "name": "MIN_SUPPLY_ID",
     "inputs": [
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       }
     ],
     "outputs": [
       {
-        "name": "id",
+        "name": "id_",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -101,14 +101,14 @@
     "name": "POW_BORROW_ID",
     "inputs": [
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       }
     ],
     "outputs": [
       {
-        "name": "id",
+        "name": "id_",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -120,14 +120,14 @@
     "name": "POW_SQUARE_ID",
     "inputs": [
       {
-        "name": "partial_exp",
+        "name": "partial_exp_",
         "type": "uint8",
         "internalType": "uint8"
       }
     ],
     "outputs": [
       {
-        "name": "id",
+        "name": "id_",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -139,14 +139,14 @@
     "name": "POW_SUPPLY_ID",
     "inputs": [
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       }
     ],
     "outputs": [
       {
-        "name": "id",
+        "name": "id_",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -171,14 +171,14 @@
     "name": "WEIGHT_BORROW_ID",
     "inputs": [
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       }
     ],
     "outputs": [
       {
-        "name": "id",
+        "name": "id_",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -190,14 +190,14 @@
     "name": "WEIGHT_SUPPLY_ID",
     "inputs": [
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       }
     ],
     "outputs": [
       {
-        "name": "id",
+        "name": "id_",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -209,17 +209,17 @@
     "name": "approveBorrow",
     "inputs": [
       {
-        "name": "op",
+        "name": "op_",
         "type": "address",
         "internalType": "address"
       },
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       },
       {
-        "name": "approved",
+        "name": "approved_",
         "type": "bool",
         "internalType": "bool"
       }
@@ -232,17 +232,17 @@
     "name": "approveRedeem",
     "inputs": [
       {
-        "name": "op",
+        "name": "op_",
         "type": "address",
         "internalType": "address"
       },
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       },
       {
-        "name": "approved",
+        "name": "approved_",
         "type": "bool",
         "internalType": "bool"
       }
@@ -255,17 +255,17 @@
     "name": "approveSettle",
     "inputs": [
       {
-        "name": "op",
+        "name": "op_",
         "type": "address",
         "internalType": "address"
       },
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       },
       {
-        "name": "approved",
+        "name": "approved_",
         "type": "bool",
         "internalType": "bool"
       }
@@ -278,17 +278,17 @@
     "name": "approveSupply",
     "inputs": [
       {
-        "name": "op",
+        "name": "op_",
         "type": "address",
         "internalType": "address"
       },
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       },
       {
-        "name": "approved",
+        "name": "approved_",
         "type": "bool",
         "internalType": "bool"
       }
@@ -301,17 +301,17 @@
     "name": "approvedBorrow",
     "inputs": [
       {
-        "name": "user",
+        "name": "user_",
         "type": "address",
         "internalType": "address"
       },
       {
-        "name": "op",
+        "name": "op_",
         "type": "address",
         "internalType": "address"
       },
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       }
@@ -330,17 +330,17 @@
     "name": "approvedRedeem",
     "inputs": [
       {
-        "name": "user",
+        "name": "user_",
         "type": "address",
         "internalType": "address"
       },
       {
-        "name": "op",
+        "name": "op_",
         "type": "address",
         "internalType": "address"
       },
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       }
@@ -359,17 +359,17 @@
     "name": "approvedSettle",
     "inputs": [
       {
-        "name": "user",
+        "name": "user_",
         "type": "address",
         "internalType": "address"
       },
       {
-        "name": "op",
+        "name": "op_",
         "type": "address",
         "internalType": "address"
       },
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       }
@@ -388,17 +388,17 @@
     "name": "approvedSupply",
     "inputs": [
       {
-        "name": "user",
+        "name": "user_",
         "type": "address",
         "internalType": "address"
       },
       {
-        "name": "op",
+        "name": "op_",
         "type": "address",
         "internalType": "address"
       },
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       }
@@ -443,19 +443,24 @@
     "name": "borrow",
     "inputs": [
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       },
       {
-        "name": "assets",
+        "name": "assets_",
         "type": "uint256",
         "internalType": "uint256"
+      },
+      {
+        "name": "delta_",
+        "type": "uint40",
+        "internalType": "time"
       }
     ],
     "outputs": [
       {
-        "name": "amount",
+        "name": "amount_",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -467,68 +472,63 @@
     "name": "borrow",
     "inputs": [
       {
-        "name": "user",
-        "type": "address",
-        "internalType": "address"
-      },
-      {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       },
       {
-        "name": "assets",
+        "name": "assets_",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "amount_",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "borrow",
+    "inputs": [
+      {
+        "name": "user_",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "token_",
+        "type": "address",
+        "internalType": "contract IERC20"
+      },
+      {
+        "name": "assets_",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "dt_term",
-        "type": "uint256",
-        "internalType": "uint256"
+        "name": "delta_",
+        "type": "uint40",
+        "internalType": "time"
       },
       {
-        "name": "flash",
+        "name": "flash_",
         "type": "address",
         "internalType": "contract IFlash"
       },
       {
-        "name": "data",
+        "name": "data_",
         "type": "bytes",
         "internalType": "bytes"
       }
     ],
     "outputs": [
       {
-        "name": "amount",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "borrow",
-    "inputs": [
-      {
-        "name": "token",
-        "type": "address",
-        "internalType": "contract IERC20"
-      },
-      {
-        "name": "assets",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "dt_term",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "amount",
+        "name": "amount_",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -540,12 +540,12 @@
     "name": "borrowDifficultyOf",
     "inputs": [
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       },
       {
-        "name": "assets",
+        "name": "assets_",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -564,24 +564,24 @@
     "name": "borrowLockOf",
     "inputs": [
       {
-        "name": "user",
+        "name": "user_",
         "type": "address",
         "internalType": "address"
       },
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       }
     ],
     "outputs": [
       {
-        "name": "total",
+        "name": "total_",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "perma",
+        "name": "perma_",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -593,7 +593,7 @@
     "name": "borrowOf",
     "inputs": [
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       }
@@ -612,17 +612,12 @@
     "name": "capBorrow",
     "inputs": [
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       },
       {
-        "name": "limit",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "dt",
+        "name": "limit_",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -635,68 +630,73 @@
     "name": "capBorrow",
     "inputs": [
       {
-        "name": "token",
-        "type": "address",
-        "internalType": "contract IERC20"
-      },
-      {
-        "name": "limit",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "capBorrow",
-    "inputs": [
-      {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       }
     ],
     "outputs": [
       {
-        "name": "limit",
+        "name": "limit_",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "dt",
-        "type": "uint256",
-        "internalType": "uint256"
+        "name": "delta_",
+        "type": "uint40",
+        "internalType": "time"
       }
     ],
     "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "capBorrow",
+    "inputs": [
+      {
+        "name": "token_",
+        "type": "address",
+        "internalType": "contract IERC20"
+      },
+      {
+        "name": "limit_",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "delta_",
+        "type": "uint40",
+        "internalType": "time"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
   },
   {
     "type": "function",
     "name": "capBorrowOf",
     "inputs": [
       {
-        "name": "user",
+        "name": "user_",
         "type": "address",
         "internalType": "address"
       },
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       }
     ],
     "outputs": [
       {
-        "name": "limit",
+        "name": "limit_",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "dt",
-        "type": "uint256",
-        "internalType": "uint256"
+        "name": "delta_",
+        "type": "uint40",
+        "internalType": "time"
       }
     ],
     "stateMutability": "view"
@@ -706,43 +706,19 @@
     "name": "capSupply",
     "inputs": [
       {
-        "name": "token",
-        "type": "address",
-        "internalType": "contract IERC20"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "limit",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "dt",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "capSupply",
-    "inputs": [
-      {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       },
       {
-        "name": "limit",
+        "name": "limit_",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "dt",
-        "type": "uint256",
-        "internalType": "uint256"
+        "name": "delta_",
+        "type": "uint40",
+        "internalType": "time"
       }
     ],
     "outputs": [],
@@ -753,12 +729,36 @@
     "name": "capSupply",
     "inputs": [
       {
-        "name": "token",
+        "name": "token_",
+        "type": "address",
+        "internalType": "contract IERC20"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "limit_",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "delta_",
+        "type": "uint40",
+        "internalType": "time"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "capSupply",
+    "inputs": [
+      {
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       },
       {
-        "name": "limit",
+        "name": "limit_",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -771,26 +771,26 @@
     "name": "capSupplyOf",
     "inputs": [
       {
-        "name": "user",
+        "name": "user_",
         "type": "address",
         "internalType": "address"
       },
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       }
     ],
     "outputs": [
       {
-        "name": "limit",
+        "name": "limit_",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "dt",
-        "type": "uint256",
-        "internalType": "uint256"
+        "name": "delta_",
+        "type": "uint40",
+        "internalType": "time"
       }
     ],
     "stateMutability": "view"
@@ -800,19 +800,19 @@
     "name": "delayedOf",
     "inputs": [
       {
-        "name": "key",
+        "name": "key_",
         "type": "bytes32",
         "internalType": "bytes32"
       }
     ],
     "outputs": [
       {
-        "name": "dt",
-        "type": "uint256",
-        "internalType": "uint256"
+        "name": "delta_",
+        "type": "uint40",
+        "internalType": "time"
       },
       {
-        "name": "pending",
+        "name": "pending_",
         "type": "bool",
         "internalType": "bool"
       }
@@ -824,17 +824,17 @@
     "name": "enlist",
     "inputs": [
       {
-        "name": "index",
+        "name": "index_",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "vault",
+        "name": "vault_",
         "type": "address",
         "internalType": "contract IVault"
       },
       {
-        "name": "weight",
+        "name": "weight_",
         "type": "tuple",
         "internalType": "struct Weight",
         "components": [
@@ -851,7 +851,7 @@
         ]
       },
       {
-        "name": "rate_limit",
+        "name": "rate_limit_",
         "type": "tuple",
         "internalType": "struct RateLimit",
         "components": [
@@ -876,7 +876,7 @@
     "name": "enlisted",
     "inputs": [
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       }
@@ -895,19 +895,19 @@
     "name": "enwrap",
     "inputs": [
       {
-        "name": "index",
+        "name": "index_",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "wrapper",
+        "name": "wrapper_",
         "type": "address",
         "internalType": "contract IWPosition"
       },
       {
-        "name": "duration",
-        "type": "uint256",
-        "internalType": "uint256"
+        "name": "delta_",
+        "type": "uint40",
+        "internalType": "time"
       }
     ],
     "outputs": [],
@@ -918,21 +918,21 @@
     "name": "getTarget",
     "inputs": [
       {
-        "name": "id",
+        "name": "id_",
         "type": "uint256",
         "internalType": "uint256"
       }
     ],
     "outputs": [
       {
-        "name": "value",
+        "name": "value_",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "dt",
-        "type": "uint256",
-        "internalType": "uint256"
+        "name": "delta_",
+        "type": "uint40",
+        "internalType": "time"
       }
     ],
     "stateMutability": "view"
@@ -942,7 +942,7 @@
     "name": "healthOf",
     "inputs": [
       {
-        "name": "user",
+        "name": "user_",
         "type": "address",
         "internalType": "address"
       }
@@ -986,19 +986,19 @@
     "name": "limitedOf",
     "inputs": [
       {
-        "name": "key",
+        "name": "key_",
         "type": "bytes32",
         "internalType": "bytes32"
       }
     ],
     "outputs": [
       {
-        "name": "dt",
-        "type": "uint256",
-        "internalType": "uint256"
+        "name": "delta_",
+        "type": "uint40",
+        "internalType": "time"
       },
       {
-        "name": "pending",
+        "name": "pending_",
         "type": "bool",
         "internalType": "bool"
       }
@@ -1010,12 +1010,12 @@
     "name": "liquidate",
     "inputs": [
       {
-        "name": "victim",
+        "name": "victim_",
         "type": "address",
         "internalType": "address"
       },
       {
-        "name": "partial_exp",
+        "name": "partial_exp_",
         "type": "uint8",
         "internalType": "uint8"
       }
@@ -1028,7 +1028,7 @@
     "name": "liquidateDifficultyOf",
     "inputs": [
       {
-        "name": "partial_exp",
+        "name": "partial_exp_",
         "type": "uint8",
         "internalType": "uint8"
       }
@@ -1047,19 +1047,24 @@
     "name": "lockBorrow",
     "inputs": [
       {
-        "name": "token",
+        "name": "user_",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       },
       {
-        "name": "amount",
+        "name": "amount_",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "dt_term",
-        "type": "uint256",
-        "internalType": "uint256"
+        "name": "delta_",
+        "type": "uint40",
+        "internalType": "time"
       }
     ],
     "outputs": [],
@@ -1070,24 +1075,19 @@
     "name": "lockBorrow",
     "inputs": [
       {
-        "name": "user",
-        "type": "address",
-        "internalType": "address"
-      },
-      {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       },
       {
-        "name": "amount",
+        "name": "amount_",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "dt_term",
-        "type": "uint256",
-        "internalType": "uint256"
+        "name": "delta_",
+        "type": "uint40",
+        "internalType": "time"
       }
     ],
     "outputs": [],
@@ -1098,19 +1098,19 @@
     "name": "lockSupply",
     "inputs": [
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       },
       {
-        "name": "amount",
+        "name": "amount_",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "dt_term",
-        "type": "uint256",
-        "internalType": "uint256"
+        "name": "delta_",
+        "type": "uint40",
+        "internalType": "time"
       }
     ],
     "outputs": [],
@@ -1121,24 +1121,24 @@
     "name": "lockSupply",
     "inputs": [
       {
-        "name": "user",
+        "name": "user_",
         "type": "address",
         "internalType": "address"
       },
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       },
       {
-        "name": "amount",
+        "name": "amount_",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "dt_term",
-        "type": "uint256",
-        "internalType": "uint256"
+        "name": "delta_",
+        "type": "uint40",
+        "internalType": "time"
       }
     ],
     "outputs": [],
@@ -1149,12 +1149,12 @@
     "name": "mark",
     "inputs": [
       {
-        "name": "user",
+        "name": "user_",
         "type": "address",
         "internalType": "address"
       },
       {
-        "name": "marked",
+        "name": "marked_",
         "type": "bool",
         "internalType": "bool"
       }
@@ -1167,7 +1167,7 @@
     "name": "markOf",
     "inputs": [
       {
-        "name": "user",
+        "name": "user_",
         "type": "address",
         "internalType": "address"
       }
@@ -1196,17 +1196,17 @@
   },
   {
     "type": "function",
-    "name": "parameterOf",
+    "name": "paramOf",
     "inputs": [
       {
-        "name": "id",
+        "name": "id_",
         "type": "uint256",
         "internalType": "uint256"
       }
     ],
     "outputs": [
       {
-        "name": "value",
+        "name": "value_",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -1218,19 +1218,19 @@
     "name": "ratelimitedOf",
     "inputs": [
       {
-        "name": "key",
+        "name": "key_",
         "type": "bytes32",
         "internalType": "bytes32"
       }
     ],
     "outputs": [
       {
-        "name": "total_cap",
-        "type": "uint256",
-        "internalType": "uint256"
+        "name": "total_cap_",
+        "type": "uint40",
+        "internalType": "time"
       },
       {
-        "name": "pending",
+        "name": "pending_",
         "type": "bool",
         "internalType": "bool"
       }
@@ -1242,24 +1242,24 @@
     "name": "redeem",
     "inputs": [
       {
-        "name": "user",
+        "name": "user_",
         "type": "address",
         "internalType": "address"
       },
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       },
       {
-        "name": "assets",
+        "name": "assets_",
         "type": "uint256",
         "internalType": "uint256"
       }
     ],
     "outputs": [
       {
-        "name": "amount",
+        "name": "amount_",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -1271,19 +1271,19 @@
     "name": "redeem",
     "inputs": [
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       },
       {
-        "name": "assets",
+        "name": "assets_",
         "type": "uint256",
         "internalType": "uint256"
       }
     ],
     "outputs": [
       {
-        "name": "amount",
+        "name": "amount_",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -1295,19 +1295,19 @@
     "name": "rollBorrow",
     "inputs": [
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       },
       {
-        "name": "amount",
+        "name": "amount_",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "dt_term",
-        "type": "uint256",
-        "internalType": "uint256"
+        "name": "delta_",
+        "type": "uint40",
+        "internalType": "time"
       }
     ],
     "outputs": [],
@@ -1318,24 +1318,24 @@
     "name": "rollBorrow",
     "inputs": [
       {
-        "name": "user",
+        "name": "user_",
         "type": "address",
         "internalType": "address"
       },
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       },
       {
-        "name": "amount",
+        "name": "amount_",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "dt_term",
-        "type": "uint256",
-        "internalType": "uint256"
+        "name": "delta_",
+        "type": "uint40",
+        "internalType": "time"
       }
     ],
     "outputs": [],
@@ -1346,24 +1346,24 @@
     "name": "rollSupply",
     "inputs": [
       {
-        "name": "user",
+        "name": "user_",
         "type": "address",
         "internalType": "address"
       },
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       },
       {
-        "name": "amount",
+        "name": "amount_",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "dt_term",
-        "type": "uint256",
-        "internalType": "uint256"
+        "name": "delta_",
+        "type": "uint40",
+        "internalType": "time"
       }
     ],
     "outputs": [],
@@ -1374,19 +1374,19 @@
     "name": "rollSupply",
     "inputs": [
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       },
       {
-        "name": "amount",
+        "name": "amount_",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "dt_term",
-        "type": "uint256",
-        "internalType": "uint256"
+        "name": "delta_",
+        "type": "uint40",
+        "internalType": "time"
       }
     ],
     "outputs": [],
@@ -1410,12 +1410,12 @@
     "name": "setTarget",
     "inputs": [
       {
-        "name": "id",
+        "name": "id_",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "value",
+        "name": "value_",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -1428,19 +1428,19 @@
     "name": "setTarget",
     "inputs": [
       {
-        "name": "id",
+        "name": "id_",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "value",
+        "name": "value_",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "dt",
-        "type": "uint256",
-        "internalType": "uint256"
+        "name": "delta_",
+        "type": "uint40",
+        "internalType": "time"
       }
     ],
     "outputs": [],
@@ -1451,19 +1451,19 @@
     "name": "settle",
     "inputs": [
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       },
       {
-        "name": "assets",
+        "name": "assets_",
         "type": "uint256",
         "internalType": "uint256"
       }
     ],
     "outputs": [
       {
-        "name": "amount",
+        "name": "amount_",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -1475,24 +1475,24 @@
     "name": "settle",
     "inputs": [
       {
-        "name": "user",
+        "name": "user_",
         "type": "address",
         "internalType": "address"
       },
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       },
       {
-        "name": "assets",
+        "name": "assets_",
         "type": "uint256",
         "internalType": "uint256"
       }
     ],
     "outputs": [
       {
-        "name": "amount",
+        "name": "amount_",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -1504,17 +1504,17 @@
     "name": "square",
     "inputs": [
       {
-        "name": "user",
+        "name": "user_",
         "type": "address",
         "internalType": "address"
       },
       {
-        "name": "victim",
+        "name": "victim_",
         "type": "address",
         "internalType": "address"
       },
       {
-        "name": "partial_exp",
+        "name": "partial_exp_",
         "type": "uint8",
         "internalType": "uint8"
       }
@@ -1527,19 +1527,29 @@
     "name": "supply",
     "inputs": [
       {
-        "name": "token",
+        "name": "user_",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       },
       {
-        "name": "amount",
+        "name": "assets_",
         "type": "uint256",
         "internalType": "uint256"
+      },
+      {
+        "name": "delta_",
+        "type": "uint40",
+        "internalType": "time"
       }
     ],
     "outputs": [
       {
-        "name": "assets",
+        "name": "amount_",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -1551,29 +1561,19 @@
     "name": "supply",
     "inputs": [
       {
-        "name": "user",
-        "type": "address",
-        "internalType": "address"
-      },
-      {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       },
       {
-        "name": "amount",
-        "type": "uint256",
-        "internalType": "uint256"
-      },
-      {
-        "name": "dt_term",
+        "name": "assets_",
         "type": "uint256",
         "internalType": "uint256"
       }
     ],
     "outputs": [
       {
-        "name": "assets",
+        "name": "amount_",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -1585,12 +1585,12 @@
     "name": "supplyDifficultyOf",
     "inputs": [
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       },
       {
-        "name": "amount",
+        "name": "amount_",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -1609,24 +1609,24 @@
     "name": "supplyLockOf",
     "inputs": [
       {
-        "name": "user",
+        "name": "user_",
         "type": "address",
         "internalType": "address"
       },
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       }
     ],
     "outputs": [
       {
-        "name": "total",
+        "name": "total_",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "perma",
+        "name": "perma_",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -1638,7 +1638,7 @@
     "name": "supplyOf",
     "inputs": [
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       }
@@ -1670,7 +1670,7 @@
     "name": "unlisted",
     "inputs": [
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       }
@@ -1689,7 +1689,7 @@
     "name": "vaultOf",
     "inputs": [
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       }
@@ -1708,7 +1708,7 @@
     "name": "weightOf",
     "inputs": [
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       }
@@ -1739,7 +1739,7 @@
     "name": "wrapperOf",
     "inputs": [
       {
-        "name": "token",
+        "name": "token_",
         "type": "address",
         "internalType": "contract IERC20"
       }
@@ -1752,8 +1752,8 @@
       },
       {
         "name": "",
-        "type": "uint256",
-        "internalType": "uint256"
+        "type": "uint40",
+        "internalType": "time"
       }
     ],
     "stateMutability": "view"
@@ -1918,10 +1918,16 @@
         "internalType": "uint256"
       },
       {
-        "name": "dt_term",
+        "name": "amount",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
+      },
+      {
+        "name": "delta",
+        "type": "uint40",
+        "indexed": false,
+        "internalType": "time"
       },
       {
         "name": "flash",
@@ -1955,10 +1961,10 @@
         "internalType": "uint256"
       },
       {
-        "name": "dt",
-        "type": "uint256",
+        "name": "delta",
+        "type": "uint40",
         "indexed": false,
-        "internalType": "uint256"
+        "internalType": "time"
       }
     ],
     "anonymous": false
@@ -1980,10 +1986,10 @@
         "internalType": "uint256"
       },
       {
-        "name": "dt",
-        "type": "uint256",
+        "name": "delta",
+        "type": "uint40",
         "indexed": false,
-        "internalType": "uint256"
+        "internalType": "time"
       }
     ],
     "anonymous": false
@@ -2060,10 +2066,10 @@
         "internalType": "contract IWPosition"
       },
       {
-        "name": "duration",
-        "type": "uint256",
+        "name": "delta",
+        "type": "uint40",
         "indexed": false,
-        "internalType": "uint256"
+        "internalType": "time"
       }
     ],
     "anonymous": false
@@ -2116,10 +2122,10 @@
         "internalType": "uint256"
       },
       {
-        "name": "dt_term",
-        "type": "uint256",
+        "name": "delta",
+        "type": "uint40",
         "indexed": false,
-        "internalType": "uint256"
+        "internalType": "time"
       }
     ],
     "anonymous": false
@@ -2147,10 +2153,10 @@
         "internalType": "uint256"
       },
       {
-        "name": "dt_term",
-        "type": "uint256",
+        "name": "delta",
+        "type": "uint40",
         "indexed": false,
-        "internalType": "uint256"
+        "internalType": "time"
       }
     ],
     "anonymous": false
@@ -2166,10 +2172,10 @@
         "internalType": "bytes32"
       },
       {
-        "name": "timestamp",
-        "type": "uint256",
+        "name": "stamp",
+        "type": "uint40",
         "indexed": false,
-        "internalType": "uint256"
+        "internalType": "time"
       }
     ],
     "anonymous": false
@@ -2192,6 +2198,12 @@
       },
       {
         "name": "assets",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "amount",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
@@ -2222,10 +2234,10 @@
         "internalType": "uint256"
       },
       {
-        "name": "dt_term",
-        "type": "uint256",
+        "name": "delta",
+        "type": "uint40",
         "indexed": false,
-        "internalType": "uint256"
+        "internalType": "time"
       }
     ],
     "anonymous": false
@@ -2253,10 +2265,10 @@
         "internalType": "uint256"
       },
       {
-        "name": "dt_term",
-        "type": "uint256",
+        "name": "delta",
+        "type": "uint40",
         "indexed": false,
-        "internalType": "uint256"
+        "internalType": "time"
       }
     ],
     "anonymous": false
@@ -2282,6 +2294,12 @@
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
+      },
+      {
+        "name": "amount",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
       }
     ],
     "anonymous": false
@@ -2303,16 +2321,22 @@
         "internalType": "contract IERC20"
       },
       {
+        "name": "assets",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
         "name": "amount",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
       },
       {
-        "name": "dt_term",
-        "type": "uint256",
+        "name": "delta",
+        "type": "uint40",
         "indexed": false,
-        "internalType": "uint256"
+        "internalType": "time"
       }
     ],
     "anonymous": false
@@ -2334,10 +2358,10 @@
         "internalType": "uint256"
       },
       {
-        "name": "dt",
-        "type": "uint256",
+        "name": "delta",
+        "type": "uint40",
         "indexed": false,
-        "internalType": "uint256"
+        "internalType": "time"
       }
     ],
     "anonymous": false
@@ -2390,9 +2414,9 @@
         "internalType": "bytes32"
       },
       {
-        "name": "dt",
-        "type": "uint256",
-        "internalType": "uint256"
+        "name": "delta",
+        "type": "uint40",
+        "internalType": "time"
       }
     ]
   },
@@ -2421,9 +2445,9 @@
         "internalType": "uint256"
       },
       {
-        "name": "dt_term",
-        "type": "uint256",
-        "internalType": "uint256"
+        "name": "delta",
+        "type": "uint40",
+        "internalType": "time"
       }
     ]
   },
@@ -2484,14 +2508,14 @@
         "internalType": "contract IERC20"
       },
       {
-        "name": "amount",
+        "name": "assets",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "dt_term",
-        "type": "uint256",
-        "internalType": "uint256"
+        "name": "delta",
+        "type": "uint40",
+        "internalType": "time"
       }
     ]
   },
@@ -2592,9 +2616,9 @@
         "internalType": "bytes32"
       },
       {
-        "name": "dt",
-        "type": "uint256",
-        "internalType": "uint256"
+        "name": "delta",
+        "type": "uint40",
+        "internalType": "time"
       }
     ]
   },
@@ -2646,9 +2670,9 @@
         "internalType": "bytes32"
       },
       {
-        "name": "dt",
-        "type": "uint256",
-        "internalType": "uint256"
+        "name": "delta",
+        "type": "uint40",
+        "internalType": "time"
       }
     ]
   },
@@ -2702,6 +2726,22 @@
   },
   {
     "type": "error",
+    "name": "TooBroad",
+    "inputs": [
+      {
+        "name": "delta",
+        "type": "uint40",
+        "internalType": "time"
+      },
+      {
+        "name": "max",
+        "type": "uint40",
+        "internalType": "time"
+      }
+    ]
+  },
+  {
+    "type": "error",
     "name": "TooEarly",
     "inputs": [
       {
@@ -2715,9 +2755,9 @@
         "internalType": "uint256"
       },
       {
-        "name": "dt",
-        "type": "uint256",
-        "internalType": "uint256"
+        "name": "delta",
+        "type": "uint40",
+        "internalType": "time"
       }
     ]
   },
@@ -2736,9 +2776,9 @@
         "internalType": "contract IWPosition"
       },
       {
-        "name": "duration",
-        "type": "uint256",
-        "internalType": "uint256"
+        "name": "delta",
+        "type": "uint40",
+        "internalType": "time"
       }
     ]
   },
@@ -2778,9 +2818,9 @@
         "internalType": "uint256"
       },
       {
-        "name": "dt",
-        "type": "uint256",
-        "internalType": "uint256"
+        "name": "delta",
+        "type": "uint40",
+        "internalType": "time"
       }
     ]
   },
@@ -2799,9 +2839,9 @@
         "internalType": "contract IWPosition"
       },
       {
-        "name": "duration",
-        "type": "uint256",
-        "internalType": "uint256"
+        "name": "delta",
+        "type": "uint40",
+        "internalType": "time"
       }
     ]
   },

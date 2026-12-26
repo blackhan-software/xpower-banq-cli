@@ -123,46 +123,28 @@ export function aggregator_contract(
   return new ethers.Contract(address, AGGREGATOR_ABI, provider);
 }
 
-/**
- * Resolve a governance parameter across runs: v11a (`parameterOf`) and
- * v11b/v11c (`paramOf`).
- */
+/** Resolve a governance parameter on any supported run. */
 export async function param_of(
   contract: ethers.Contract,
-  run: RunVersion,
   id: bigint | number,
 ): Promise<bigint> {
-  const name = run === "v11a" ? "parameterOf" : "paramOf";
-  return BigInt(await contract[name](id));
+  return BigInt(await contract.paramOf(id));
 }
 
-/**
- * @returns the oracle contract's independent `fresh()` predicate across runs:
- * v11a (`refreshed`) and v11b/v11c (`fresh`). Both `fresh` and `stale` can be
- * false at the same time; they are not complements.
- */
+/** @returns the oracle contract's independent `fresh()` predicate. */
 export async function fresh_of(
   contract: ethers.Contract,
-  run: RunVersion,
   source: string,
   target: string,
 ): Promise<boolean> {
-  if (run === "v11a") {
-    return Boolean(await contract.refreshed(source, target));
-  }
   return Boolean(await contract.fresh(source, target));
 }
 
-/**
- * @returns the oracle contract's independent `stale()` predicate across runs,
- * or null when the run has no `stale()` method (v11a).
- */
+/** @returns the oracle contract's independent `stale()` predicate. */
 export async function stale_of(
   contract: ethers.Contract,
-  run: RunVersion,
   source: string,
   target: string,
-): Promise<boolean | null> {
-  if (run === "v11a") return null;
+): Promise<boolean> {
   return Boolean(await contract.stale(source, target));
 }

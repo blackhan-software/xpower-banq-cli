@@ -22,7 +22,7 @@ Deno.test("registry env helpers: parse pool entries with run and scope", () => {
   assertEquals(pool_address_entries(entries, "v11c", new Set(["P001"])), [
     { name: "P001", address: 2n },
   ]);
-  assertEquals(pool_address_entries(entries, "v11a"), []);
+  assertEquals(pool_address_entries(entries, "v12a"), []);
 });
 
 Deno.test("registry env helpers: parse caps overrides and contacts", () => {

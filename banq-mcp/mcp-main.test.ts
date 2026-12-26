@@ -53,16 +53,16 @@ Deno.test("mcp startup: flags parse rpc repeats and run", () => {
     "https://a.example",
     "--rpc=https://b.example",
     "--run",
-    "v11a",
+    "v12a",
   ]);
   assertEquals(opts.testnet, true);
   assertEquals(opts.rpc, ["https://a.example", "https://b.example"]);
-  assertEquals(opts.run, "v11a");
+  assertEquals(opts.run, "v12a");
 });
 
 Deno.test("mcp startup: run resolver is shared and case-insensitive", () => {
   assertEquals(resolve_run_version("V11B"), "v11b");
-  assertEquals(resolve_run_version(undefined), "v11c");
+  assertEquals(resolve_run_version(undefined), "v12a");
 });
 
 Deno.test("mcp startup: local overlay, flags and safe env apply", async () => {

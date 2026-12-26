@@ -11,8 +11,6 @@ const TEMPLATES = {
     `token ${p.token} is not in this pool (valid: ${p.valid})`,
   unknown_token: (p: { token: string; valid: string }) =>
     `unknown token: ${p.token} (valid: ${p.valid})`,
-  stale_unavailable_v11a: (_: Record<string, never>) =>
-    "stale() is unavailable on v11a",
   timestamp_format: (p: { name: string }) =>
     `${p.name} must be an RFC 3339 timestamp with a timezone`,
   timestamp_invalid: (p: { name: string }) =>

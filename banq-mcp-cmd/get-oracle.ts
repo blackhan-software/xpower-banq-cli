@@ -38,7 +38,7 @@ type Direction = {
   ask: Amount | null;
   mid: Amount | null;
   spread_bps: number | null;
-  /** Raw oracle contract `fresh()` predicate (v11a: `refreshed()`). */
+  /** Raw oracle contract `fresh()` predicate. */
   fresh: boolean | null;
   /** Raw oracle contract `stale()` predicate; independent of `fresh`. */
   stale: boolean | null;
@@ -190,7 +190,7 @@ export async function get_oracle(
   }
 
   const [limit_res, difficulty_res] = await Promise.all([
-    read_meta(ctx, () => read_oracle_limit(O, ctx.run)),
+    read_meta(ctx, () => read_oracle_limit(O)),
     read_meta(ctx, () => read_refresh_difficulty(O)),
   ]);
   const meta: OracleMeta = {
@@ -371,8 +371,8 @@ async function direction(
   const [quote_result, fresh_result, stale_result, sample_result] =
     await Promise.allSettled([
       read_oracle_quote(O, amount, source_address, target_address),
-      fresh_of(ctx, O, source_address, target_address),
-      stale_of(ctx, O, source_address, target_address),
+      fresh_of(O, source_address, target_address),
+      stale_of(O, source_address, target_address),
       sample_of(O, source_address, target_address, now, limit_s),
     ]);
   apply_probe_results(base, fresh_result, stale_result, sample_result);

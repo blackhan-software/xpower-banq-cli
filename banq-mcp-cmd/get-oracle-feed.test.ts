@@ -10,7 +10,7 @@ function fake_contract(
   return { getFeed } as unknown as ethers.Contract;
 }
 
-const ctx = {} as McpContext;
+const ctx = { run: "v12a" } as McpContext;
 
 Deno.test("mcp oracle feed: reports no feed without error fields", async () => {
   const O = fake_contract(() =>

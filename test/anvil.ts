@@ -229,7 +229,7 @@ export async function startAnvil(): Promise<AnvilInstance> {
     { key: ACCOUNT1_KEY, address: ACCOUNT1_ADDR },
   ];
 
-  const contractRun = (Deno.env.get("CONTRACT_RUN") ?? "v11c") as RunVersion;
+  const contractRun = (Deno.env.get("CONTRACT_RUN") ?? "v12a") as RunVersion;
 
   const makeArgs = (overrides?: Record<string, unknown>): BanqArgs => {
     return {

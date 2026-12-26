@@ -119,13 +119,12 @@ async function read_weights(
 }
 
 async function read_lock_params(
-  ctx: McpContext,
   S: ethers.Contract,
   B: ethers.Contract,
 ): Promise<LockParamsResult> {
   const [bonus_res, malus_res] = await Promise.allSettled([
-    param_of(ctx, S, LOCK_BONUS_ID),
-    param_of(ctx, B, LOCK_MALUS_ID),
+    param_of(S, LOCK_BONUS_ID),
+    param_of(B, LOCK_MALUS_ID),
   ]);
   if (
     bonus_res.status === "fulfilled" && malus_res.status === "fulfilled"
@@ -194,7 +193,7 @@ async function token_config(
     await Promise.all([
       read_wrapper_config(POOL, token),
       read_weights(POOL, token),
-      read_lock_params(ctx, S, B),
+      read_lock_params(S, B),
       read_models(S, B),
     ]);
 

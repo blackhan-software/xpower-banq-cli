@@ -71,8 +71,8 @@ Deno.test("errors: event argument and timeout messages", () => {
     "no historical contracts match",
   );
   assertEquals(
-    render_error("events_no_contracts", { pool: "P000", run: "v11a" }),
-    "no historical contracts match pool P000 run v11a",
+    render_error("events_no_contracts", { pool: "P000", run: "v12a" }),
+    "no historical contracts match pool P000 run v12a",
   );
   assertEquals(
     render_error("events_no_contract_types", {}),
@@ -101,10 +101,6 @@ Deno.test("errors: event argument and timeout messages", () => {
   assertEquals(
     render_error("timeout_enrichment", {}),
     "event enrichment exceeded the tool budget",
-  );
-  assertEquals(
-    render_error("stale_unavailable_v11a", {}),
-    "stale() is unavailable on v11a",
   );
 });
 

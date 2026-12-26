@@ -5,9 +5,9 @@ import type { AcmaEvent, AcmaEventKind } from "./acma-types.ts";
 import { blockSearch } from "../scan/block-search.ts";
 
 const IFACES: Record<RunVersion, ethers.Interface> = {
-  v11a: new ethers.Interface(acma_abi("v11a")),
   v11b: new ethers.Interface(acma_abi("v11b")),
   v11c: new ethers.Interface(acma_abi("v11c")),
+  v12a: new ethers.Interface(acma_abi("v12a")),
 };
 
 function iface(run: RunVersion): ethers.Interface {
@@ -230,6 +230,6 @@ export function find_deploy_block(
 /**
  * Get the ethers Interface for topic filter construction.
  */
-export function acma_interface(run: RunVersion = "v11c"): ethers.Interface {
+export function acma_interface(run: RunVersion = "v12a"): ethers.Interface {
   return iface(run);
 }

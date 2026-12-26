@@ -40,11 +40,11 @@ YAML is the source of truth in `yml/` (`yml/banq.{net}.yaml` committed, `yml/ban
 - **Test (dev)**: base + local overlay → `deno run -A cfg/generate.ts --network=testnet && deno test -A --env=.env/banq.testnet.env`
 - **Build/CI**: base only (`--no-local`), no secret/override overlay
 
-Key sections: `provider.urls`, `accounts.private_key`/`hd_path`, `contract_run` (v11a / v11b / v11c, default v11c), `contracts.caps` / `contracts.pools` (per-run addresses; per-pool cap overrides live under `contracts.caps.<POOL>` and flatten to `contracts.pool_caps`), `contacts` (role labels). Flattening emits the legacy runtime env keys: `PROVIDER_URL`, `CONTRACT_RUN`, `PRIVATE_KEY`, `HD_PATH`, `{PREFIX}_ADDRESS_{RUN}`, `{ROLE}_ADDRESS`.
+Key sections: `provider.urls`, `accounts.private_key`/`hd_path`, `contract_run` (v11b / v11c / v12a, default v12a), `contracts.caps` / `contracts.pools` (per-run addresses; per-pool cap overrides live under `contracts.caps.<POOL>` and flatten to `contracts.pool_caps`), `contacts` (role labels). Flattening emits the legacy runtime env keys: `PROVIDER_URL`, `CONTRACT_RUN`, `PRIVATE_KEY`, `HD_PATH`, `{PREFIX}_ADDRESS_{RUN}`, `{ROLE}_ADDRESS`.
 
 **⚠️ Every `0x…` address must be double-quoted in YAML** — an unquoted `0x…` scalar is parsed as a number by the YAML parser, dropping leading zeros/casing; `cfg/generate.ts` rejects it with a validation error.
 
-Static addresses flatten to `{PREFIX}_ADDRESS_{RUN}` (`CAPS_ADDRESS_{run}`, `P{id}_ADDRESS_{run}`, per-pool `{POOL}_CAPS_ADDRESS_{run}`) plus `{ROLE}_ADDRESS` contacts; resolve via `env/find-by.ts` (`address_by(prefix, run)`). Tokens (XPOW/APOW), oracles (T000…) and ACMA are **not** in env — `env/registry.ts` discovers them on-chain (`pool.tokens()`/`oracle()`/`authority()`), memoized per `(chainId, run)`. `RunVersion` union in `contract/version.ts` (re-exported by `arg/types.ts`) is the source of truth for valid runs; ABIs live in `contract/abi/version/`. `contacts` flatten to `{ROLE}_ADDRESS` (role/actor addresses, used for ACMA name display). Watch for v11b renames vs v11a: `refreshed→fresh` (Oracle, shared in `contract/read/contracts.ts`), `harvest→fetch` / `harvestPols→fetchPol` (Pols/Vault), `parameterOf→paramOf` (shared `param_of`), `dt→delta`/`delta_` (uint256→uint40). v11c reuses the v11b ABI surface (identical ABIs) and is the current default run. P007/P008 (ARENA/COQ) are retired and no longer configured.
+Static addresses flatten to `{PREFIX}_ADDRESS_{RUN}` (`CAPS_ADDRESS_{run}`, `P{id}_ADDRESS_{run}`, per-pool `{POOL}_CAPS_ADDRESS_{run}`) plus `{ROLE}_ADDRESS` contacts; resolve via `env/find-by.ts` (`address_by(prefix, run)`). Tokens (XPOW/APOW), oracles (T000…) and ACMA are **not** in env — `env/registry.ts` discovers them on-chain (`pool.tokens()`/`oracle()`/`authority()`), memoized per `(chainId, run)`. `RunVersion` union in `contract/version.ts` (re-exported by `arg/types.ts`) is the source of truth for valid runs; ABIs live in `contract/abi/version/`. `contacts` flatten to `{ROLE}_ADDRESS` (role/actor addresses, used for ACMA name display). v11b/v11c/v12a share the same ABI surface (identical ABIs); v12a scales `IFeed.getQuotes` outputs by `1e18` and normalizes them in `get-oracle-feed.ts` / `retwap-oracle.ts`. P007/P008 (ARENA/COQ) are retired and no longer configured.
 
 **CI loads base only** (`--no-local`), no `.local` overlay. Local dev includes the `.local` overlay.
 
@@ -201,8 +201,8 @@ the agent's toolbelt, never its signer.
   retwap sample status (`getFeed` delta, `LIMIT_ID`, `refreshDifficulty`);
   `get_rates` uses `vault.util()`, never the 500k-block `banq-cli-cmd/tool/utils.ts` scan.
   `list_roles` replays ACMA logs over a bounded window (20k blocks) and flags
-  `partial`. Version renames: v11a `parameterOf`/`refreshed`/`pols*` vs
-  v11b/v11c `paramOf`/`fresh`+`stale`/`pol*`.
+  `partial`. Supported runs `v11b`/`v11c`/`v12a` share the same contract
+  surface (`paramOf`/`fresh`+`stale`/`pol*`); `v12a` feed quotes are ×1e18.
 - **Historical events.** `get_events` is a demand-driven RPC log scanner with no
   background history worker; `list_event_types` is its static catalogue. The
   `EventSource`, cursor, event scanning, and `RoutescanHolderList` all live in

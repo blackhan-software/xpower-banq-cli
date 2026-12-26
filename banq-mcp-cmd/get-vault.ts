@@ -106,14 +106,7 @@ async function resolve_vault_address(
   }
 }
 
-function pol_readers(V: ethers.Contract, run: McpContext["run"]): PolReaders {
-  if (run === "v11a") {
-    return {
-      pol: () => V.pols() as Promise<bigint>,
-      fetchable: () => V.polsHarvestable() as Promise<bigint>,
-      fetched: () => V.polsHarvested() as Promise<bigint>,
-    };
-  }
+function pol_readers(V: ethers.Contract): PolReaders {
   return {
     pol: () => V.pol() as Promise<bigint>,
     fetchable: () => V.polFetchable() as Promise<bigint>,
@@ -203,7 +196,7 @@ async function read_vault_snapshot(
       V.util() as Promise<bigint>,
     ]);
     const share_decimals = Number(share_decimals_raw);
-    const readers = pol_readers(V, ctx.run);
+    const readers = pol_readers(V);
 
     const [fee_res, pol_res, fetchable_res, fetched_res] = await Promise
       .allSettled([

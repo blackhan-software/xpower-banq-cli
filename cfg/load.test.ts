@@ -16,7 +16,7 @@ function config(contracts: unknown[] = []) {
 Deno.test("config: event contracts accept retained deployments", () => {
   const parsed = config([{
     address: ADDRESS,
-    run: "v11a",
+    run: "v12a",
     family: "pool",
     pool: "P007",
   }]);
@@ -26,12 +26,12 @@ Deno.test("config: event contracts accept retained deployments", () => {
 
 Deno.test("config: event contracts reject bad families and unquoted addresses", () => {
   assertThrows(
-    () => config([{ address: ADDRESS, run: "v11a", family: "other" }]),
+    () => config([{ address: ADDRESS, run: "v12a", family: "other" }]),
     ArgumentError,
     "family",
   );
   assertThrows(
-    () => config([{ address: 123, run: "v11a", family: "pool" }]),
+    () => config([{ address: 123, run: "v12a", family: "pool" }]),
     ArgumentError,
     "address",
   );
@@ -40,7 +40,7 @@ Deno.test("config: event contracts reject bad families and unquoted addresses", 
 Deno.test("config: overlay event contracts append to the base list", () => {
   const base = config([{
     address: ADDRESS,
-    run: "v11a",
+    run: "v12a",
     family: "pool",
     pool: "P000",
   }]);

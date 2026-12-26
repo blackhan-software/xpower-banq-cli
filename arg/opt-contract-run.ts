@@ -6,6 +6,6 @@ export function opt_contract_run(
 ): {
   contract_run: RunVersion;
 } {
-  const arg = args?.contract_run ?? Deno.env.get("CONTRACT_RUN") ?? "v11c";
+  const arg = args?.contract_run ?? Deno.env.get("CONTRACT_RUN") ?? "v12a";
   return { contract_run: resolve_run_version(arg) };
 }

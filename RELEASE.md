@@ -219,7 +219,7 @@ banq-mcp --list-tools
 banq-mcp --mainnet \
   [--rpc https://avalanche.publicnode.com] \
   [--rpc https://api.avax.network/ext/bc/C/rpc] \
-  [--run v11c]
+  [--run v12a]
 ```
 
 Without `--rpc`, `banq-mcp` uses the same built-in provider ring as `banq` (`mainnet`: [1] and [2]). `--rpc` is repeatable and replaces the entire built-in ring; pass it multiple times (or use comma-separated URLs) to specify multiple endpoints. stdout carries JSON-RPC frames only; diagnostics go to stderr.

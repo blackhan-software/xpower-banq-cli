@@ -27,6 +27,7 @@ import {
   resolve_arg_token,
 } from "../env/registry.ts";
 import type { RunVersion } from "../arg/types.ts";
+import { feed_quote_scale } from "../contract/version.ts";
 import { BROADCAST, type CommandResult, DRY_RUN, failure } from "./types.ts";
 
 import { list_options } from "./tool/completions.ts";
@@ -303,13 +304,16 @@ async function execute(
   const ORACLE = oracle_contract(signer, run, x(oracle));
   const refreshed = await fresh_of(
     ORACLE,
-    run,
     x(source),
     x(target),
   );
   const [feed] = await ORACLE.getFeed(x(source), x(target));
   const FEED = feed_contract(signer, x(feed));
-  const lhs = await lhsQuote(ORACLE, { amount, source, target });
+  const lhs = await lhsQuote(
+    ORACLE,
+    { amount, source, target },
+    feed_quote_scale(run),
+  );
   if (lhs.length == 3 && ethers.isCallException(lhs[2])) {
     return [
       [source_symbol, target_symbol],

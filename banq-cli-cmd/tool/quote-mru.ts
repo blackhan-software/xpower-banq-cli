@@ -1,9 +1,10 @@
 import type { RunVersion } from "../../arg/types.ts";
 
 /**
- * Decoded `Tick` payload of a v11b+ `Refresh` event. Despite the `_log`
- * suffix, the fields hold the *linear*-space cache values written by
- * `retwap` (`_tick_lin`); `stamp` is the refresh (block) timestamp.
+ * Decoded `Tick` payload of a `Refresh` event. Despite the `_log` suffix, the
+ * fields hold the *linear*-space cache values written by `retwap` (`_tick_lin`);
+ * `stamp` is the refresh (block) timestamp. From v12a `price` is a WAD
+ * whole-token price.
  */
 export type TickArgs = {
   price: bigint;
@@ -12,21 +13,12 @@ export type TickArgs = {
 };
 
 export function quote_mru(
-  quote: bigint | TickArgs,
-  run: RunVersion,
+  quote: TickArgs,
+  _run?: RunVersion,
 ): Record<string, bigint> {
-  if (run === "v11b" || run === "v11c") {
-    const tick = quote as TickArgs;
-    return {
-      quote_mid: BigInt(tick.price),
-      quote_rel: BigInt(tick.spread),
-      quote_utc: BigInt(tick.stamp),
-    };
-  }
-  const packed = quote as bigint;
   return {
-    quote_mid: packed >> 128n,
-    quote_rel: (packed >> 64n) & ((1n << 64n) - 1n),
-    quote_utc: (packed >> 16n) & ((1n << 48n) - 1n),
+    quote_mid: BigInt(quote.price),
+    quote_rel: BigInt(quote.spread),
+    quote_utc: BigInt(quote.stamp),
   };
 }
