@@ -30,7 +30,7 @@ import { RUN_VERSIONS, type RunVersion } from "../contract/version.ts";
  */
 export function resolve_run_version(
   value: string | undefined,
-  fallback: RunVersion = "v11c",
+  fallback: RunVersion = "v12a",
 ): RunVersion {
   const arg = value ?? fallback;
   if (typeof arg === "string") {

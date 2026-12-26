@@ -4,10 +4,10 @@ import { ArgumentError } from "./types.ts";
 
 const OPTS = { permissions: { env: true } };
 
-Deno.test("opt_contract_run [v11a] case-insensitive", OPTS, () => {
+Deno.test("opt_contract_run [v12a] case-insensitive", OPTS, () => {
   assertEquals(
-    opt_contract_run({ contract_run: "V11A" as "v11a" }),
-    { contract_run: "v11a" },
+    opt_contract_run({ contract_run: "V12A" as "v12a" }),
+    { contract_run: "v12a" },
   );
 });
 Deno.test("opt_contract_run [v11b]", OPTS, () => {
@@ -29,5 +29,5 @@ Deno.test("opt_contract_run [invalid] throws", OPTS, () => {
 Deno.test("opt_contract_run [] env fallback", OPTS, () => {
   // CONTRACT_RUN is set via --env flags in test
   const result = opt_contract_run();
-  assertEquals(typeof result.contract_run, "string");
+  assertEquals(result.contract_run, "v12a");
 });

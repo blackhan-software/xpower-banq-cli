@@ -58,6 +58,7 @@ export async function claim_pool_of(context: ClaimContext) {
 }
 
 export async function resolve_claim_nonce(
+  run: RunVersion,
   pool: ethers.Contract,
   apow_target: string | import("ethers").Addressable,
   to_address: string,
@@ -76,7 +77,7 @@ export async function resolve_claim_nonce(
     return 0n;
   }
   const [_, nonce] = await pow(
-    supplyData(to_address, apow_target, amount),
+    supplyData(run, to_address, apow_target, amount),
     difficulty,
     {
       blockHash: Promise.resolve(blockHash),

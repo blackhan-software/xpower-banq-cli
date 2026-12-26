@@ -52,16 +52,12 @@ export function feed_contract(ctx: McpContext, address: string) {
   return shared_feed_contract(ctx.provider, address);
 }
 
-/**
- * Resolve a governance parameter across runs: v11a (`parameterOf`) and
- * v11b/v11c (`paramOf`).
- */
+/** Resolve a governance parameter on any supported run. */
 export function param_of(
-  ctx: McpContext,
   contract: ethers.Contract,
   id: bigint,
 ): Promise<bigint> {
-  return shared_param_of(contract, ctx.run, id);
+  return shared_param_of(contract, id);
 }
 
 /**

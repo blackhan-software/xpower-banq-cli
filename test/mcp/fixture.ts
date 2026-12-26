@@ -9,7 +9,7 @@ import TOKEN_ABI from "../../contract/abi/erc20-abi.json" with {
 };
 
 export const CHAIN_ID = 43113;
-export const RUN: RunVersion = "v11c";
+export const RUN: RunVersion = "v12a";
 export const WAD = 10n ** 18n;
 
 export const addr = (n: bigint | number) =>
@@ -53,7 +53,6 @@ const IFACES = new Map<string, ethers.Interface>([
       "function getFeed(address source, address target) view returns (address, uint40)",
       "function LIMIT_ID() view returns (uint256)",
       "function paramOf(uint256 id) view returns (uint256)",
-      "function parameterOf(uint256 id) view returns (uint256)",
       "function limitedOf(bytes32 key) view returns (uint40 delta, bool pending)",
       "function refreshDifficulty() view returns (uint256)",
     ]),
@@ -238,9 +237,6 @@ export function fixture_handlers(): Map<string, Reply> {
     add(position, "paramOf(uint256)", (args) => [
       args[0] === 0x20n ? WAD / 10n : WAD / 5n,
     ]);
-    add(position, "parameterOf(uint256)", (args) => [
-      args[0] === 0x20n ? WAD / 10n : WAD / 5n,
-    ]);
     add(
       position,
       "totalSupply()",
@@ -306,7 +302,6 @@ export function fixture_handlers(): Map<string, Reply> {
   add(ORACLE, "getFeed(address,address)", () => [addr(FEED), 0n]);
   add(ORACLE, "LIMIT_ID()", () => [8n]);
   add(ORACLE, "paramOf(uint256)", (args) => [args[0] === 8n ? 3_600n : 0n]);
-  add(ORACLE, "parameterOf(uint256)", (args) => [args[0] === 8n ? 3_600n : 0n]);
   add(ORACLE, "limitedOf(bytes32)", () => [0n, false]);
   add(ORACLE, "refreshDifficulty()", () => [12n]);
 
@@ -318,8 +313,8 @@ export function fixture_handlers(): Map<string, Reply> {
     1n,
   ]);
   add(FEED, "getQuotes(uint256)", () => [
-    195n * WAD / 100n,
-    205n * WAD / 100n,
+    195n * WAD * WAD / 100n,
+    205n * WAD * WAD / 100n,
   ]);
   add(FEED, "getCumulative()", () => [
     1n,

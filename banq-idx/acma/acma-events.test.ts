@@ -160,12 +160,13 @@ Deno.test("acma-events: decode OperationExecuted", () => {
 /**
  * @group positive tests — v11c uses the v11b interface
  */
-Deno.test("acma-events: v11c decodes same as v11b", () => {
+Deno.test("acma-events: v11c and v12a decode same as v11b", () => {
   const log = make_log("OperationExecuted", {
     operationId: "0x" + "EE".repeat(32),
     nonce: 5,
   });
   assertEquals(decode_log(log, "v11c"), decode_log(log, "v11b"));
+  assertEquals(decode_log(log, "v12a"), decode_log(log, "v11b"));
 });
 
 /**

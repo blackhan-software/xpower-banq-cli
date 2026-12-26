@@ -68,7 +68,7 @@ banq --testnet ... # Fuji (43113)
 📜 Define the contract-run version: optional
 
 ```sh
-export CONTRACT_RUN=v11c # default; v11a, v11b, v11c.
+export CONTRACT_RUN=v12a # default; v11b, v11c, v12a.
 ```
 
 🌐 Define the URL of an Avalanche RPC provider: optional
@@ -365,7 +365,7 @@ banq-mcp --list-tools
 banq-mcp --mainnet \
   [--rpc https://avalanche.publicnode.com] \
   [--rpc https://api.avax.network/ext/bc/C/rpc] \
-  [--run v11c]
+  [--run v12a]
 ```
 
 Without `--rpc`, `banq-mcp` uses the same built-in provider ring as `banq` (`mainnet`: [1] and [2]). `--rpc` is repeatable and replaces the entire built-in ring; pass it multiple times (or use comma-separated URLs) to specify multiple endpoints. stdout carries JSON-RPC frames only; diagnostics go to stderr.

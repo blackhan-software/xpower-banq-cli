@@ -9,9 +9,9 @@ Deno.test("opt_caps [] returns address", OPTS, () => {
 });
 
 Deno.test("opt_caps [P001] prefers pool-specific caps", OPTS, () => {
-  const run = "v11a";
-  const pool_key = "P001_CAPS_ADDRESS_v11a";
-  const std_key = "CAPS_ADDRESS_v11a";
+  const run = "v12a";
+  const pool_key = "P001_CAPS_ADDRESS_v12a";
+  const std_key = "CAPS_ADDRESS_v12a";
   const pool_addr = "0x2222222222222222222222222222222222222222";
   const std_addr = "0x1111111111111111111111111111111111111111";
   const prev_run = Deno.env.get("CONTRACT_RUN");

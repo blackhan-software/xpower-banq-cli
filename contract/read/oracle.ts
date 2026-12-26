@@ -1,6 +1,5 @@
 import { ethers } from "ethers";
 
-import type { RunVersion } from "../version.ts";
 import { fresh_of, param_of, stale_of } from "./contracts.ts";
 
 /** `retwap(address,address)` selector, for the key its `limited` window uses. */
@@ -22,10 +21,9 @@ export function retwap_key(source: string, target: string): string {
 /** @returns the oracle's per-refresh limit parameter in seconds. */
 export async function read_oracle_limit(
   oracle: ethers.Contract,
-  run: RunVersion,
 ): Promise<number> {
   const slot = BigInt(await oracle.LIMIT_ID());
-  return Number(await param_of(oracle, run, slot));
+  return Number(await param_of(oracle, slot));
 }
 
 /** @returns the oracle's current refresh difficulty. */

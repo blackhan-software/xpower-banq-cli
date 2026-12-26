@@ -493,7 +493,7 @@ Deno.test("mcp get_events: advertises strict input schema", async () => {
     );
     assertEquals(
       (properties.run as { enum?: string[] }).enum,
-      ["v11a", "v11b", "v11c"],
+      ["v11b", "v11c", "v12a"],
     );
     assertEquals(properties.limit.minimum, 1);
     assertEquals(properties.limit.maximum, 100);
@@ -659,7 +659,7 @@ Deno.test("mcp get_events: child discovery caches pool tokens and families", asy
       const args = {
         types: ["vault.deposit"],
         pool: "P000",
-        run: "v11c",
+        run: "v12a",
         from_block: 0,
         to_block: 190,
       };
@@ -672,11 +672,11 @@ Deno.test("mcp get_events: child discovery caches pool tokens and families", asy
       await call_tool(client, "get_events", {
         types: ["position.transfer"],
         pool: "P000",
-        run: "v11c",
+        run: "v12a",
         from_block: 0,
         to_block: 190,
       });
-      const tokens_selector = new ethers.Interface(pool_abi("v11c"))
+      const tokens_selector = new ethers.Interface(pool_abi("v12a"))
         .getFunction("tokens")!.selector;
       assertEquals(provider.selector_counts.get(tokens_selector), 1);
     },

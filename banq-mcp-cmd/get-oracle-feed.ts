@@ -8,8 +8,8 @@ import {
   read_retwap_sample,
   stale_of as read_stale_of,
 } from "../contract/read/oracle.ts";
-import { tool_error } from "./prompts/errors.ts";
 import { amount_of, iso_of, sanitize } from "./tool/amounts.ts";
+import { feed_quote_scale } from "../contract/version.ts";
 import { feed_contract } from "./tool/contracts.ts";
 import { error_parts } from "./tool/results.ts";
 import type { Amount, McpContext } from "./types.ts";
@@ -47,25 +47,19 @@ export type OracleSample = {
 };
 
 export async function fresh_of(
-  ctx: McpContext,
   O: ethers.Contract,
   source: string,
   target: string,
 ): Promise<boolean> {
-  return await read_fresh_of(O, ctx.run, source, target);
+  return await read_fresh_of(O, source, target);
 }
 
 export async function stale_of(
-  ctx: McpContext,
   O: ethers.Contract,
   source: string,
   target: string,
 ): Promise<boolean> {
-  const stale = await read_stale_of(O, ctx.run, source, target);
-  if (stale === null) {
-    throw tool_error("unavailable_on_run", "stale_unavailable_v11a", {});
-  }
-  return stale;
+  return await read_stale_of(O, source, target);
 }
 
 export async function sample_of(
@@ -230,6 +224,7 @@ type QuoteMetrics = {
 function quote_metrics(
   quote_res: PromiseSettledResult<ethers.Result>,
   target_decimals: number,
+  scale: bigint,
 ): QuoteMetrics {
   const empty: QuoteMetrics = {
     bid: null,
@@ -245,8 +240,8 @@ function quote_metrics(
   }
   try {
     const metrics = quote_metrics_of(
-      BigInt(quote_res.value[0] ?? 0n),
-      BigInt(quote_res.value[1] ?? 0n),
+      BigInt(quote_res.value[0] ?? 0n) / scale,
+      BigInt(quote_res.value[1] ?? 0n) / scale,
     );
     return {
       bid: amount_of(metrics.bid, target_decimals),
@@ -338,7 +333,11 @@ export async function feed_of(
     F.getCumulative() as Promise<ethers.Result>,
     AGG.latestRoundData() as Promise<ethers.Result>,
   ]);
-  const quote = quote_metrics(quote_res, target_decimals);
+  const quote = quote_metrics(
+    quote_res,
+    target_decimals,
+    feed_quote_scale(ctx.run),
+  );
   const now = Math.floor(Date.now() / 1000);
   const timestamp = feed_timestamp(cum_res, agg_res, now);
   return {

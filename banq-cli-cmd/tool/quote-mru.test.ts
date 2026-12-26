@@ -3,16 +3,6 @@ import { ethers } from "ethers";
 import { oracle_abi } from "../../contract/abi/abis.ts";
 import { quote_mru } from "./quote-mru.ts";
 
-Deno.test("quote_mru: v11a packed twap_lin", () => {
-  const packed = BigInt(
-    "0x00000000000000000000464958aa57f4000148f5d4bed0d200006ac49ca01212",
-  );
-  const mru = quote_mru(packed, "v11a");
-  assertEquals(mru.quote_mid, 77280834115572n);
-  assertEquals(mru.quote_rel, 361695650173138n);
-  assertEquals(mru.quote_utc, 1791270048n);
-});
-
 Deno.test("quote_mru: v11b tick tuple", () => {
   const mru = quote_mru(
     { price: 86607758536n, spread: 12345n, stamp: 1791270048n },
@@ -28,13 +18,13 @@ Deno.test("quote_mru: v11b zero tick", () => {
   assertEquals(mru, { quote_mid: 0n, quote_rel: 0n, quote_utc: 0n });
 });
 
-Deno.test("quote_mru: v11c matches v11b tick tuple", () => {
+Deno.test("quote_mru: v12a matches v11b tick tuple", () => {
   const tick = { price: 86607758536n, spread: 12345n, stamp: 1791270048n };
-  assertEquals(quote_mru(tick, "v11c"), quote_mru(tick, "v11b"));
+  assertEquals(quote_mru(tick, "v12a"), quote_mru(tick, "v11b"));
 });
 
-Deno.test("quote_mru: v11b ABI round-trip", () => {
-  const iface = new ethers.Interface(oracle_abi("v11b"));
+Deno.test("quote_mru: v12a ABI round-trip", () => {
+  const iface = new ethers.Interface(oracle_abi("v12a"));
   const frag = iface.getEvent("Refresh")!;
   const source = "0x00000000000000000000000000000000000000aa";
   const target = "0x00000000000000000000000000000000000000bb";
@@ -46,7 +36,7 @@ Deno.test("quote_mru: v11b ABI round-trip", () => {
   };
   const { data } = iface.encodeEventLog(frag, [source, target, tick]);
   const decoded = iface.decodeEventLog(frag, data);
-  assertEquals(quote_mru(decoded[2], "v11b"), {
+  assertEquals(quote_mru(decoded[2], "v12a"), {
     quote_mid: 86607758536n,
     quote_rel: 12345n,
     quote_utc: 1791270048n,

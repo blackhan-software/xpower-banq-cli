@@ -396,8 +396,8 @@ function general_options() {
       "--network=$NETWORK:\t🌐 Network (mainnet, testnet)",
       "-u|--provider-url $PROVIDER_URL: [comma-sep, replaces default]",
       "\t\t\t🌐 RPC provider(s) (defaults built-in; override replaces ring)",
-      "-V|--contract-run $CONTRACT_RUN: [default=v11c]",
-      "\t\t\t📦 Run version (v11a, v11b, v11c)",
+      "-V|--contract-run $CONTRACT_RUN: [default=v12a]",
+      "\t\t\t📦 Run version (v11b, v11c, v12a)",
       "-Y|--broadcast:\t📡 Broadcast transaction",
       "-P|--no-progress:\t🔇 Omit progress spinner",
       "-j|--json:\t\t🐉 Show JSON result only",
@@ -496,7 +496,7 @@ function pool_examples_tp(
   console.log(
     "  " + [
       !args //
-        ? "export CONTRACT_RUN=v11c                 # 📦"
+        ? "export CONTRACT_RUN=v12a                 # 📦"
         : "",
       !args || args.rest[0] === "tp" || args.rest[0] === "track-position"
         ? "banq tp APOW -M supply  -Y [--pool=P000] # 📊"
@@ -529,7 +529,7 @@ function pool_examples_ri(
   console.log(
     "  " + [
       !args //
-        ? "export CONTRACT_RUN=v11c                 # 📦"
+        ? "export CONTRACT_RUN=v12a                 # 📦"
         : "",
       !args || args.rest[0] === "ri" || args.rest[0] === "reindex"
         ? "banq ri APOW -M supply  -Y [--pool=P000] # 🎡"

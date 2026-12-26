@@ -32,12 +32,13 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
   }
   const context = await resolve_claim_context(args, token_arg, to);
   if (Array.isArray(context)) return context;
-  const { symbol, tx_origin, to_address, apow, mty } = context;
+  const { run, symbol, tx_origin, to_address, apow, mty } = context;
   const [pool, amount] = await Promise.all([
     claim_pool_of(context),
     mty.mintable(x(to_address), nft_id),
   ]);
   const nonce = await resolve_claim_nonce(
+    run,
     pool,
     apow.target,
     x(to_address),

@@ -65,10 +65,10 @@ const WRAPPER_ABI = [
   "event Transfer(address indexed from, address indexed to, uint256 value)",
 ];
 
-const RUNS: RunVersion[] = ["v11a", "v11b", "v11c"];
+const RUNS: RunVersion[] = ["v11b", "v11c", "v12a"];
 
 function all_runs(name: string): Partial<Record<RunVersion, string>> {
-  return { v11a: name, v11b: name, v11c: name };
+  return { v11b: name, v11c: name, v12a: name };
 }
 
 export const EVENT_DEFINITIONS: readonly EventDefinition[] = [
@@ -215,11 +215,7 @@ export const EVENT_DEFINITIONS: readonly EventDefinition[] = [
     type: "vault.fetch_pol",
     family: "vault",
     description: "Fetch protocol-owned liquidity from a vault.",
-    solidity: {
-      v11a: "HarvestPols",
-      v11b: "FetchPol",
-      v11c: "FetchPol",
-    },
+    solidity: all_runs("FetchPol"),
     participants: ["target"],
     amounts: [{ name: "amount", source: "asset" }],
     fields: [],

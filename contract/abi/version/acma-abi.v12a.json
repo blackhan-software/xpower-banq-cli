@@ -67,7 +67,7 @@
     "name": "BORROW_SET_TARGET_ADMIN_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -86,7 +86,7 @@
     "name": "BORROW_SET_TARGET_GUARD_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -105,7 +105,7 @@
     "name": "BORROW_SET_TARGET_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -124,7 +124,7 @@
     "name": "BORROW_TMP_TARGET_ADMIN_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -143,7 +143,7 @@
     "name": "BORROW_TMP_TARGET_GUARD_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -162,7 +162,7 @@
     "name": "BORROW_TMP_TARGET_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -181,7 +181,7 @@
     "name": "FEED_ENLIST_ADMIN_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -200,7 +200,7 @@
     "name": "FEED_ENLIST_GUARD_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -219,7 +219,7 @@
     "name": "FEED_ENLIST_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -238,7 +238,7 @@
     "name": "FEED_RETWAP_ADMIN_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -257,7 +257,7 @@
     "name": "FEED_RETWAP_GUARD_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -276,7 +276,7 @@
     "name": "FEED_RETWAP_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -295,7 +295,7 @@
     "name": "FEED_SET_TARGET_ADMIN_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -314,7 +314,7 @@
     "name": "FEED_SET_TARGET_GUARD_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -333,7 +333,7 @@
     "name": "FEED_SET_TARGET_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -352,7 +352,7 @@
     "name": "FEED_TMP_TARGET_ADMIN_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -371,7 +371,7 @@
     "name": "FEED_TMP_TARGET_GUARD_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -390,7 +390,7 @@
     "name": "FEED_TMP_TARGET_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -409,7 +409,7 @@
     "name": "POOL_CAP_BORROW_ADMIN_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -428,7 +428,7 @@
     "name": "POOL_CAP_BORROW_GUARD_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -447,7 +447,7 @@
     "name": "POOL_CAP_BORROW_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -466,7 +466,7 @@
     "name": "POOL_CAP_SUPPLY_ADMIN_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -485,7 +485,7 @@
     "name": "POOL_CAP_SUPPLY_GUARD_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -504,7 +504,7 @@
     "name": "POOL_CAP_SUPPLY_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -523,7 +523,7 @@
     "name": "POOL_ENLIST_ADMIN_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -542,7 +542,7 @@
     "name": "POOL_ENLIST_GUARD_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -561,7 +561,7 @@
     "name": "POOL_ENLIST_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -580,7 +580,7 @@
     "name": "POOL_ENWRAP_ADMIN_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -599,7 +599,7 @@
     "name": "POOL_ENWRAP_GUARD_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -618,7 +618,7 @@
     "name": "POOL_ENWRAP_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -637,7 +637,7 @@
     "name": "POOL_SET_TARGET_ADMIN_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -656,7 +656,7 @@
     "name": "POOL_SET_TARGET_GUARD_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -675,7 +675,7 @@
     "name": "POOL_SET_TARGET_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -694,7 +694,7 @@
     "name": "POOL_SQUARE_ADMIN_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -713,7 +713,7 @@
     "name": "POOL_SQUARE_GUARD_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -732,7 +732,7 @@
     "name": "POOL_SQUARE_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -751,7 +751,7 @@
     "name": "POOL_TMP_BORROW_ADMIN_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -770,7 +770,7 @@
     "name": "POOL_TMP_BORROW_GUARD_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -789,7 +789,7 @@
     "name": "POOL_TMP_BORROW_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -808,7 +808,7 @@
     "name": "POOL_TMP_SUPPLY_ADMIN_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -827,7 +827,7 @@
     "name": "POOL_TMP_SUPPLY_GUARD_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -846,7 +846,7 @@
     "name": "POOL_TMP_SUPPLY_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -865,7 +865,7 @@
     "name": "POOL_TMP_TARGET_ADMIN_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -884,7 +884,7 @@
     "name": "POOL_TMP_TARGET_GUARD_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -903,7 +903,7 @@
     "name": "POOL_TMP_TARGET_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -935,7 +935,7 @@
     "name": "SUPPLY_SET_TARGET_ADMIN_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -954,7 +954,7 @@
     "name": "SUPPLY_SET_TARGET_GUARD_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -973,7 +973,7 @@
     "name": "SUPPLY_SET_TARGET_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -992,7 +992,7 @@
     "name": "SUPPLY_TMP_TARGET_ADMIN_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -1011,7 +1011,7 @@
     "name": "SUPPLY_TMP_TARGET_GUARD_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -1030,7 +1030,7 @@
     "name": "SUPPLY_TMP_TARGET_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -1046,10 +1046,10 @@
   },
   {
     "type": "function",
-    "name": "VAULT_HARVEST_POLS_ADMIN_ROLE",
+    "name": "VAULT_FETCH_POLS_ADMIN_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -1065,10 +1065,10 @@
   },
   {
     "type": "function",
-    "name": "VAULT_HARVEST_POLS_GUARD_ROLE",
+    "name": "VAULT_FETCH_POLS_GUARD_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -1084,10 +1084,10 @@
   },
   {
     "type": "function",
-    "name": "VAULT_HARVEST_POLS_ROLE",
+    "name": "VAULT_FETCH_POLS_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -1106,7 +1106,7 @@
     "name": "VAULT_SET_TARGET_ADMIN_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -1125,7 +1125,7 @@
     "name": "VAULT_SET_TARGET_GUARD_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -1144,7 +1144,7 @@
     "name": "VAULT_SET_TARGET_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -1163,7 +1163,7 @@
     "name": "VAULT_TMP_TARGET_ADMIN_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -1182,7 +1182,7 @@
     "name": "VAULT_TMP_TARGET_GUARD_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -1201,7 +1201,7 @@
     "name": "VAULT_TMP_TARGET_ROLE",
     "inputs": [
       {
-        "name": "s",
+        "name": "s_",
         "type": "string",
         "internalType": "string"
       }
@@ -1704,17 +1704,17 @@
     "name": "relate",
     "inputs": [
       {
-        "name": "target",
+        "name": "target_",
         "type": "address",
         "internalType": "address"
       },
       {
-        "name": "selector",
+        "name": "selector_",
         "type": "bytes4",
         "internalType": "bytes4"
       },
       {
-        "name": "role_id",
+        "name": "role_id_",
         "type": "uint64",
         "internalType": "uint64"
       }
@@ -2026,6 +2026,31 @@
         "type": "bytes",
         "indexed": false,
         "internalType": "bytes"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "Relate",
+    "inputs": [
+      {
+        "name": "target",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "selector",
+        "type": "bytes4",
+        "indexed": true,
+        "internalType": "bytes4"
+      },
+      {
+        "name": "role_id",
+        "type": "uint64",
+        "indexed": false,
+        "internalType": "uint64"
       }
     ],
     "anonymous": false
@@ -2449,6 +2474,59 @@
         "name": "needed",
         "type": "uint256",
         "internalType": "uint256"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "RelateDelayed",
+    "inputs": [
+      {
+        "name": "target",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "selector",
+        "type": "bytes4",
+        "internalType": "bytes4"
+      },
+      {
+        "name": "delay",
+        "type": "uint32",
+        "internalType": "uint32"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "RelateInvalid",
+    "inputs": [
+      {
+        "name": "target",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "selector",
+        "type": "bytes4",
+        "internalType": "bytes4"
+      },
+      {
+        "name": "role_id",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "RoleIdReserved",
+    "inputs": [
+      {
+        "name": "role_id",
+        "type": "uint64",
+        "internalType": "uint64"
       }
     ]
   },

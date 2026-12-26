@@ -51,29 +51,20 @@ const fixtureOracle = () => {
   return { provider, oracle: oracle_contract(provider, RUN, ORACLE) };
 };
 
-Deno.test("read contracts: factories and version shims", async () => {
+Deno.test("read contracts: factories", async () => {
   const { provider } = fixturePool();
   const o = oracle_contract(provider, RUN, ORACLE);
-  const v11a_position = {
-    parameterOf: () => Promise.resolve(WAD / 10n),
-  } as unknown as Parameters<typeof param_of>[0];
-  assertEquals(
-    await param_of(v11a_position, "v11a", 0x20n),
-    WAD / 10n,
-  );
   assertEquals(
     await param_of(
-      position_contract(provider, "v11c", addr(S_POS_A)),
-      "v11c",
+      position_contract(provider, "v12a", addr(S_POS_A)),
       0x20n,
     ),
     WAD / 10n,
   );
   const r = retwap_key(addr(TOKEN_A), addr(TOKEN_B));
   assertEquals(r.length, 66);
-  assertEquals(await fresh_of(o, "v11c", addr(TOKEN_A), addr(TOKEN_B)), true);
-  assertEquals(await stale_of(o, "v11c", addr(TOKEN_A), addr(TOKEN_B)), false);
-  assertEquals(await stale_of(o, "v11a", addr(TOKEN_A), addr(TOKEN_B)), null);
+  assertEquals(await fresh_of(o, addr(TOKEN_A), addr(TOKEN_B)), true);
+  assertEquals(await stale_of(o, addr(TOKEN_A), addr(TOKEN_B)), false);
 });
 
 Deno.test("read oracle: fresh and stale are independent predicates", async () => {
@@ -81,24 +72,15 @@ Deno.test("read oracle: fresh and stale are independent predicates", async () =>
     for (const stale of [true, false]) {
       const contract = {
         fresh: () => Promise.resolve(fresh),
-        refreshed: () => Promise.resolve(fresh),
         stale: () => Promise.resolve(stale),
       } as unknown as Parameters<typeof fresh_of>[0];
       assertEquals(
-        await fresh_of(contract, "v11c", addr(TOKEN_A), addr(TOKEN_B)),
+        await fresh_of(contract, addr(TOKEN_A), addr(TOKEN_B)),
         fresh,
       );
       assertEquals(
-        await stale_of(contract, "v11c", addr(TOKEN_A), addr(TOKEN_B)),
+        await stale_of(contract, addr(TOKEN_A), addr(TOKEN_B)),
         stale,
-      );
-      assertEquals(
-        await fresh_of(contract, "v11a", addr(TOKEN_A), addr(TOKEN_B)),
-        fresh,
-      );
-      assertEquals(
-        await stale_of(contract, "v11a", addr(TOKEN_A), addr(TOKEN_B)),
-        null,
       );
     }
   }
@@ -218,5 +200,5 @@ Deno.test("read oracle: quote, sample and limit", async () => {
     delta: 0,
     pending: false,
   });
-  assertEquals(await read_oracle_limit(oracle, RUN), 3600);
+  assertEquals(await read_oracle_limit(oracle), 3600);
 });

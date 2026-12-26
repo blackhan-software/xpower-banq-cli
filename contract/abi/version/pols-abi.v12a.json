@@ -22,7 +22,7 @@
   },
   {
     "type": "function",
-    "name": "POLS_HARVEST0_ADMIN_ROLE",
+    "name": "POLS_FETCH0_ADMIN_ROLE",
     "inputs": [],
     "outputs": [
       {
@@ -35,7 +35,7 @@
   },
   {
     "type": "function",
-    "name": "POLS_HARVEST0_GUARD_ROLE",
+    "name": "POLS_FETCH0_GUARD_ROLE",
     "inputs": [],
     "outputs": [
       {
@@ -48,7 +48,7 @@
   },
   {
     "type": "function",
-    "name": "POLS_HARVEST0_ROLE",
+    "name": "POLS_FETCH0_ROLE",
     "inputs": [],
     "outputs": [
       {
@@ -61,7 +61,7 @@
   },
   {
     "type": "function",
-    "name": "POLS_HARVEST1_ADMIN_ROLE",
+    "name": "POLS_FETCH1_ADMIN_ROLE",
     "inputs": [],
     "outputs": [
       {
@@ -74,7 +74,7 @@
   },
   {
     "type": "function",
-    "name": "POLS_HARVEST1_GUARD_ROLE",
+    "name": "POLS_FETCH1_GUARD_ROLE",
     "inputs": [],
     "outputs": [
       {
@@ -87,7 +87,7 @@
   },
   {
     "type": "function",
-    "name": "POLS_HARVEST1_ROLE",
+    "name": "POLS_FETCH1_ROLE",
     "inputs": [],
     "outputs": [
       {
@@ -100,7 +100,7 @@
   },
   {
     "type": "function",
-    "name": "POLS_HARVEST2_ADMIN_ROLE",
+    "name": "POLS_FETCH2_ADMIN_ROLE",
     "inputs": [],
     "outputs": [
       {
@@ -113,7 +113,7 @@
   },
   {
     "type": "function",
-    "name": "POLS_HARVEST2_GUARD_ROLE",
+    "name": "POLS_FETCH2_GUARD_ROLE",
     "inputs": [],
     "outputs": [
       {
@@ -126,7 +126,7 @@
   },
   {
     "type": "function",
-    "name": "POLS_HARVEST2_ROLE",
+    "name": "POLS_FETCH2_ROLE",
     "inputs": [],
     "outputs": [
       {
@@ -256,53 +256,10 @@
   },
   {
     "type": "function",
-    "name": "harvest",
+    "name": "fetch",
     "inputs": [
       {
-        "name": "vault",
-        "type": "address",
-        "internalType": "contract IVault"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "harvested",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "harvest",
-    "inputs": [
-      {
-        "name": "vault",
-        "type": "address",
-        "internalType": "contract IVault"
-      },
-      {
-        "name": "target_",
-        "type": "address",
-        "internalType": "address"
-      }
-    ],
-    "outputs": [
-      {
-        "name": "harvested",
-        "type": "uint256",
-        "internalType": "uint256"
-      }
-    ],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "harvest",
-    "inputs": [
-      {
-        "name": "vault",
+        "name": "vault_",
         "type": "address",
         "internalType": "contract IVault"
       },
@@ -319,7 +276,50 @@
     ],
     "outputs": [
       {
-        "name": "harvested",
+        "name": "fetched_",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "fetch",
+    "inputs": [
+      {
+        "name": "vault_",
+        "type": "address",
+        "internalType": "contract IVault"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "fetched_",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "fetch",
+    "inputs": [
+      {
+        "name": "vault_",
+        "type": "address",
+        "internalType": "contract IVault"
+      },
+      {
+        "name": "target_",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "fetched_",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -399,6 +399,32 @@
         "name": "authority",
         "type": "address",
         "indexed": false,
+        "internalType": "address"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "SetAmount",
+    "inputs": [
+      {
+        "name": "amount",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "SetTarget",
+    "inputs": [
+      {
+        "name": "target",
+        "type": "address",
+        "indexed": true,
         "internalType": "address"
       }
     ],

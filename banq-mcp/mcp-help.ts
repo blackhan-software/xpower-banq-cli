@@ -9,7 +9,7 @@ Options:
   --network mainnet|testnet network (default: mainnet)
   --rpc URL                 override the provider ring (repeatable; replaces
                             the built-in ring)
-  --run v11a|v11b|v11c      contract run (default: config)
+  --run v11b|v11c|v12a      contract run (default: config)
   --list-tools              print the tool catalogue to stderr, then exit
   --version                 print the version to stderr, then exit
   --help                    print this help to stderr, then exit

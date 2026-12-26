@@ -50,7 +50,7 @@ export function load_runtime_config(
   });
   const values = flatten(config);
   const run = resolve_run_version(
-    opts.run ?? env.get("CONTRACT_RUN") ?? config.contract_run ?? "v11c",
+    opts.run ?? env.get("CONTRACT_RUN") ?? config.contract_run ?? "v12a",
   );
   const urls = resolveProviderUrls(
     opts.provider_urls,

@@ -98,22 +98,11 @@ Deno.test("event catalogue: every definition decodes an encoded log", () => {
   }
 });
 
-Deno.test("event catalogue: v11a FetchPol name maps to vault.fetch_pol", () => {
-  const definition = event_definition("vault.fetch_pol")!;
-  const log = sample_log(definition, "v11a");
-  const result = decode_event_log(log, "vault", "v11a");
+Deno.test("event catalogue: v12a decodes the same event surface", () => {
+  const log = sample_log(event_definition("pool.supply")!, "v12a");
+  const result = decode_event_log(log, "pool", "v12a");
   assertEquals(result.matched, true);
-  if (result.matched) assertEquals(result.event?.type, "vault.fetch_pol");
-});
-
-Deno.test("event catalogue: v11a dt_term normalizes to delta", () => {
-  const log = sample_log(event_definition("pool.supply")!, "v11a");
-  const result = decode_event_log(log, "pool", "v11a");
-  assertEquals(result.matched, true);
-  if (result.matched) {
-    assertEquals(result.event?.fields.delta, "123456789");
-    assertEquals(result.event?.amounts.map((a) => a.name), ["amount"]);
-  }
+  if (result.matched) assertEquals(result.event?.run, "v12a");
 });
 
 Deno.test("event catalogue: transfer amount uses contract source", () => {
