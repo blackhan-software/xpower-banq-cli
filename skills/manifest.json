@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "skills": [
+    {
+      "name": "banq",
+      "path": "banq/SKILL.md",
+      "description": "Analyze XPower Banq / XPOW / APOW activity, pools, positions, holders, health, vaults, oracles, governance, and caps. Defaults to the current v12a run and accepts arguments for run versions and pools (for example v12a, P000, 1st pool, pool #0, or APOW:XPOW). Use whenever a question concerns XPower Banq, Banq pools, XPOW/APOW lending, or protocol activity.",
+      "default": true
+    }
+  ]
+}

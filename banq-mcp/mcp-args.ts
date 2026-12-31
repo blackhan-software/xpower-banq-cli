@@ -6,6 +6,8 @@ export type McpArgs = {
   help: boolean;
   version: boolean;
   list_tools: boolean;
+  list_skills: boolean;
+  print_skill?: string;
   rpc: string[];
   run?: string;
   network?: string;
@@ -13,8 +15,15 @@ export type McpArgs = {
 
 export function parse(argv: string[]): McpArgs {
   return parseArgs(argv, {
-    boolean: ["mainnet", "testnet", "help", "version", "list_tools"],
-    string: ["rpc", "run", "network"],
+    boolean: [
+      "mainnet",
+      "testnet",
+      "help",
+      "version",
+      "list_tools",
+      "list_skills",
+    ],
+    string: ["rpc", "run", "network", "print-skill"],
     collect: ["rpc"],
     alias: {
       h: "help",
@@ -22,6 +31,8 @@ export function parse(argv: string[]): McpArgs {
       V: "run",
       n: "network",
       "list-tools": "list_tools",
+      "list-skills": "list_skills",
+      "print-skill": "print_skill",
     },
     default: {
       mainnet: false,
@@ -29,6 +40,7 @@ export function parse(argv: string[]): McpArgs {
       help: false,
       version: false,
       list_tools: false,
+      list_skills: false,
     },
   }) as McpArgs;
 }

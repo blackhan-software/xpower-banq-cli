@@ -56,6 +56,25 @@ Deno.test({
 });
 
 Deno.test({
+  name: "mcp stdout: compiled binary embeds the bundled skill",
+  ignore: BIN === undefined,
+  async fn() {
+    const bin = BIN!;
+    const output = await new Deno.Command(bin, {
+      args: ["--print-skill", "banq"],
+      stdout: "piped",
+      stderr: "piped",
+    }).output();
+    assertEquals(output.code, 0);
+    assertEquals(
+      output.stdout,
+      Deno.readFileSync("skills/banq/SKILL.md"),
+    );
+    assertEquals(new TextDecoder().decode(output.stderr), "");
+  },
+});
+
+Deno.test({
   name: "mcp stdout: compiled binary emits pure JSON-RPC",
   ignore: BIN === undefined,
   async fn() {
@@ -131,10 +150,11 @@ Deno.test({
       const initialized = frames.find((frame) => frame.id === 1);
       const listed = frames.find((frame) => frame.id === 2);
       assertEquals(initialized.result.serverInfo.name, "banq-mcp");
-      assertEquals(listed.result.tools.length, 14);
+      assertEquals(listed.result.tools.length, 15);
       const names = listed.result.tools.map((tool: any) => tool.name);
       assert(names.includes("get_events"), "get_events missing");
       assert(names.includes("list_event_types"), "list_event_types missing");
+      assert(names.includes("get_skill"), "get_skill missing");
       assertEquals(status.code, 0);
       assert(elapsed < 2_000, `exit took ${Math.round(elapsed)}ms`);
     } finally {

@@ -58,6 +58,7 @@ Static addresses flatten to `{PREFIX}_ADDRESS_{RUN}` (`CAPS_ADDRESS_{run}`, `P{i
 | `banq-idx-cmd/` | `banq-idx` CLI command impls (`status`, `doctor`, `roles`, `holders`, `events`) and tests; signer-free, no stdout writes, returns structured data/text for `idx-main.ts` to print |
 | `banq-mcp/` | Separate `banq-mcp` binary: entry (`mcp-main.ts`), args (`mcp-args.ts`), help (`mcp-help.ts`), server/context wiring, MCP error and logging adapters |
 | `banq-mcp-cmd/` | MCP tool impls, one file per tool named in kebab-case after the tool (e.g. `get-holders.ts`), shared helpers in `tool/`, model-facing text in `prompts/` (`summary.ts`, `errors.ts`), shared types in `types.ts`, registration in `index.ts` |
+| `skills/` | Bundled harness skill source of truth (`manifest.json` + `<name>/SKILL.md`), embedded into `banq-mcp` at compile time |
 | `contract/` | Shared signer-free protocol core: `abi/` (versioned ABIs), `read/` (contract factories/version shims, positions, wrappers, market, oracle, PoW, pure rate math), `events/event-catalogue.ts`, `version.ts`, `revert-reason.ts` |
 | `banq-cli-cmd/tool/` | CLI-only protocol helpers (formatting, plotting, write/PoW tx helpers) |
 | `arg/` | Modular positional arg and option parsers |
@@ -139,8 +140,16 @@ A separate diagnostic/operations binary, `banq-idx/idx-main.ts`, built as `banq-
 ## MCP server (`banq-mcp`)
 
 A separate read-only entry point, `banq-mcp/mcp-main.ts`, built as `banq-mcp`
-(not a `banq mcp` subcommand). It serves fourteen read-only tools over stdio and is
+(not a `banq mcp` subcommand). It serves fifteen read-only tools over stdio and is
 the agent's toolbelt, never its signer.
+- **Bundled skill.** `skills/manifest.json` + `skills/<name>/SKILL.md` are the
+  source of truth for bundled harness skills, embedded at compile time
+  (`banq-mcp/mcp-skills.ts`) and exposed via MCP resources (`banq://skills`,
+  `banq://skills/<name>/SKILL.md`), the `get_skill` tool, and
+  `--list-skills`/`--print-skill`. Edits to an installed copy (for example
+  `~/.config/opencode/skills/banq/SKILL.md`) must be upstreamed to
+  `skills/banq/SKILL.md`; `banq-mcp/mcp-skills.test.ts` guards tool-name and
+  default-run drift.
 
 - **No signer in the graph.** `banq-mcp` imports `function/provider.ts` (which
   wraps `function/provider-pool.ts`) and never `wallet/index.ts`, `pk-wallet.ts`,

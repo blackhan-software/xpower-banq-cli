@@ -28,6 +28,7 @@ import { get_pool_config_tool } from "./get-pool-config.ts";
 import { list_roles_tool } from "./list-roles.ts";
 import { get_vault_tool } from "./get-vault.ts";
 import { list_event_types_tool } from "./list-event-types.ts";
+import { get_skill_tool } from "./get-skill.ts";
 import { run_tool } from "./tool/define.ts";
 
 /** Every tool is read-only; annotations are hints, not controls. */
@@ -71,6 +72,7 @@ export const TOOL_NAMES = [
   "get_pool_config",
   "get_events",
   "list_event_types",
+  "get_skill",
 ] as const;
 
 /**
@@ -312,4 +314,11 @@ export function register_tools(server: McpServerType, ctx: McpContext): void {
     inputSchema: {},
     annotations: READ_ONLY,
   }, () => run_tool(ctx, list_event_types_tool, {}));
+
+  server.registerTool("get_skill", {
+    description:
+      "Return a bundled harness skill (Markdown) and installation paths. Defaults to the `banq` skill.",
+    inputSchema: { name: z.string().optional() },
+    annotations: READ_ONLY,
+  }, (args: { name?: string }) => run_tool(ctx, get_skill_tool, args));
 }

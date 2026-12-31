@@ -11,8 +11,14 @@ Options:
                             the built-in ring)
   --run v11b|v11c|v12a      contract run (default: config)
   --list-tools              print the tool catalogue to stderr, then exit
+  --list-skills             list bundled harness skills (stderr), then exit
+  --print-skill [name]      print a bundled skill's SKILL.md to stdout, then exit
   --version                 print the version to stderr, then exit
   --help                    print this help to stderr, then exit
+
+Install the banq skill into OpenCode:
+  mkdir -p ~/.config/opencode/skills/banq
+  banq-mcp --print-skill banq > ~/.config/opencode/skills/banq/SKILL.md
 
 Environment:
   BANQ_MCP_NETWORK          mainnet | testnet (fallback when no network

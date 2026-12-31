@@ -336,7 +336,7 @@ The ACMA cache keeps the existing platform cache path (`$XDG_CACHE_HOME/banq-cli
 
 ## MCP Server (Read-only)
 
-🤖 `banq-mcp` is a read-only Model Context Protocol server for AI harnesses. It exposes fourteen tools over stdio — pools, positions, holders (suppliers/borrowers, including ERC-4626 wrapped supply positions), health, rates, caps, oracle quotes, PoW difficulty, ACMA roles, vault/wrapper state, pool configuration, historical protocol events, and the event-type catalogue — and owns no wallet or key. It is a separate binary; there is no `banq mcp` subcommand.
+🤖 `banq-mcp` is a read-only Model Context Protocol server for AI harnesses. It exposes fifteen tools over stdio — pools, positions, holders (suppliers/borrowers, including ERC-4626 wrapped supply positions), health, rates, caps, oracle quotes, PoW difficulty, ACMA roles, vault/wrapper state, pool configuration, historical protocol events, the event-type catalogue, and bundled skill delivery (`get_skill`) — and owns no wallet or key. It is a separate binary; there is no `banq mcp` subcommand.
 
 `get_events` scans RPC logs on demand; it has no background history worker. Without a lower bound it queries the seven days before an anchored upper block, newest first, but each page is additionally bounded by a block/time budget, so a page with `next_cursor` is incomplete even when empty and must be continued with the cursor. Results include emitted token amounts with decimals—including vault and wrapper share amounts—and an opaque continuation cursor. The `token` filter matches the event's market/underlying token (symbol or address; wrapper contracts match their resolved asset token). Retired deployments can be retained for history under `events.contracts`, and optional `events` settings (`window_days`, `max_blocks`, `deadline_ms`, `request_timeout_ms`, `chunk_blocks`, `chunk_blocks_max`) tune the scan budget and chunking. Address lists are batched for RPC compatibility, transient null blocks are retried, timestamp resolution calibrates a recent block rate, estimates and brackets the target with bounded exponential probes and guarded interpolation, and returns clear `not_found` guidance for out-of-history ranges; slow or fast RPC responses adapt the chunk size to observed latency (persisting the learned size across cursor pages), slow RPC requests yield an incomplete page with `next_cursor` instead of failing, and background holder/role indexing pauses while an event query is active. Fetched raw-log chunks for confirmed blocks are cached in memory per MCP process (bounded, read-only, reorg-invalidated) so overlapping queries reuse finalized chunks while new head and confirmation-window blocks still scan live; responses are not persisted or made idempotent across head advances.
 
@@ -406,6 +406,26 @@ opencode mcp list
 ```
 
 OpenCode connects automatically and exposes the tools under the `banq` server (for example `banq_get_position`, or `tools.banq.get_position` in Code Mode).
+
+### Installing the banq skill
+
+`banq-mcp` embeds the `banq` harness skill (`skills/banq/SKILL.md`) in the released binary. The server delivers the markdown read-only; it never writes to your harness or config directories. The installed skill file is optional for non-MCP use.
+
+Install it into OpenCode from the binary:
+
+```sh
+mkdir -p ~/.config/opencode/skills/banq
+banq-mcp --print-skill banq > ~/.config/opencode/skills/banq/SKILL.md
+```
+
+`--print-skill [name]` writes raw `SKILL.md` bytes to stdout and exits before loading config or RPC (default skill: `banq`). `--list-skills` prints `name<TAB>version<TAB>description` to stderr for diagnostics. Both flags exit without serving.
+
+An agent with file tools can also install it from the MCP tool by calling `get_skill` and saving the returned `content` to `~/.config/opencode/skills/banq/SKILL.md` (`install_paths` lists OpenCode, Claude, and generic agent paths). Hosts with MCP resource support can read the skill directly:
+
+- `banq://skills` — JSON index with `name`, `description`, `uri`, `version`, `sha256`
+- `banq://skills/banq/SKILL.md` — raw markdown
+
+Compare the installed copy's SHA-256 with `get_skill`/index `sha256` (or `server_version`) to detect a stale skill after upgrading the binary.
 
 ### Other AI harnesses
 

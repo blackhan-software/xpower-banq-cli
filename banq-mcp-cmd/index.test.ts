@@ -2,7 +2,7 @@ import { assert, assertEquals } from "@std/assert";
 
 import { call_tool, with_client } from "../test/mcp/client.ts";
 
-Deno.test("mcp: tools/list exposes fourteen read-only tools", async () => {
+Deno.test("mcp: tools/list exposes fifteen read-only tools", async () => {
   await with_client(async (client) => {
     const { tools } = await client.listTools();
     assertEquals(tools.map((tool) => tool.name).sort(), [
@@ -16,6 +16,7 @@ Deno.test("mcp: tools/list exposes fourteen read-only tools", async () => {
       "get_position",
       "get_pow_difficulty",
       "get_rates",
+      "get_skill",
       "get_vault",
       "list_event_types",
       "list_pools",

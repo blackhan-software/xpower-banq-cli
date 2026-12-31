@@ -203,12 +203,19 @@ The ACMA cache uses the platform cache path (`$XDG_CACHE_HOME/banq-cli/acma` or 
 
 ## MCP Server (Read-only)
 
-🤖 `banq-mcp` is a read-only Model Context Protocol server for AI harnesses. It exposes eleven tools over stdio — pools, positions, health, rates, caps, oracle quotes, PoW difficulty, ACMA roles, vault/wrapper state, and pool configuration — and owns no wallet or key. It is a separate binary; there is no `banq mcp` subcommand.
+🤖 `banq-mcp` is a read-only Model Context Protocol server for AI harnesses. It exposes fifteen tools over stdio — pools, positions, health, rates, caps, oracle quotes, PoW difficulty, ACMA roles, vault/wrapper state, pool configuration, historical events, bundled skill delivery (`get_skill`) — and owns no wallet or key. It is a separate binary; there is no `banq mcp` subcommand.
 
 🔎 Check the tool catalogue (written to stderr, then exits):
 
 ```sh
 banq-mcp --list-tools
+```
+
+📦 Install the bundled banq skill (raw SKILL.md to stdout):
+
+```sh
+mkdir -p ~/.config/opencode/skills/banq
+banq-mcp --print-skill banq > ~/.config/opencode/skills/banq/SKILL.md
 ```
 
 ### Run directly

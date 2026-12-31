@@ -18,6 +18,7 @@ import { discover_holder_targets } from "../banq-idx/holders/discover.ts";
 import help from "./mcp-help.ts";
 import { log, log_error } from "./mcp-log.ts";
 import { create_server } from "./mcp-server.ts";
+import { get_bundled_skill, list_bundled_skills } from "./mcp-skills.ts";
 
 export type McpBootstrap = {
   network: Network;
@@ -69,6 +70,11 @@ export function holders_prewarm_enabled(env: EnvLike = Deno.env): boolean {
   return !(raw === "0" || raw === "false" || raw === "no" || raw === "off");
 }
 
+function has_server_options(opts: McpArgs): boolean {
+  return opts.mainnet || opts.testnet || opts.network !== undefined ||
+    opts.run !== undefined || opts.rpc.length > 0;
+}
+
 if (import.meta.main) {
   main(Deno.args);
 }
@@ -93,6 +99,41 @@ function main(argv: string[]): void {
   }
   if (opts.list_tools) {
     console.error(TOOL_NAMES.join("\n"));
+    Deno.exit(0);
+  }
+  if (opts.list_skills && opts.print_skill !== undefined) {
+    console.error(
+      "banq-mcp: --list-skills cannot be combined with --print-skill",
+    );
+    Deno.exit(2);
+  }
+  const has_skill_flag = opts.list_skills || opts.print_skill !== undefined;
+  if (has_skill_flag && has_server_options(opts)) {
+    console.error(
+      "banq-mcp: --list-skills and --print-skill cannot be combined with server options",
+    );
+    Deno.exit(2);
+  }
+  if (opts.list_skills) {
+    console.error(
+      list_bundled_skills()
+        .map((skill) => `${skill.name}\t${skill.version}\t${skill.description}`)
+        .join("\n"),
+    );
+    Deno.exit(0);
+  }
+  if (opts.print_skill !== undefined) {
+    let content: string;
+    try {
+      const name = opts.print_skill === "" ? undefined : opts.print_skill;
+      content = get_bundled_skill(name).content;
+    } catch (e) {
+      console.error(
+        `banq-mcp: ${e instanceof Error ? e.message : String(e)}`,
+      );
+      Deno.exit(2);
+    }
+    Deno.stdout.writeSync(new TextEncoder().encode(content));
     Deno.exit(0);
   }
 

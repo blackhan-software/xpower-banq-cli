@@ -3,10 +3,12 @@
 > **Status:** proposed · **Requires:** — · **Unlocks:** B
 > **Authority delta:** none — the process cannot construct or sign a transaction.
 
-The first release. Eleven read tools over the deployed protocol, served from a
+The first release. Read-only tools over the deployed protocol, served from a
 local stdio **binary** that owns no key and no write capability. This spec is the
 base all later options build on: it defines the `banq-mcp` entry point, the
-provider factory, the tool envelope, and the stdout discipline.
+provider factory, the tool envelope, and the stdout discipline. The current
+implementation exposes fifteen read tools; the fifteenth, `get_skill`, and its
+bundled-skill resources are specified in [`spec/mcp-skill.md`](./mcp-skill.md).
 
 ---
 
@@ -90,7 +92,7 @@ Host                 banq-mcp                Registry          RPC
  │◄─────────────────────┤ capabilities          │               │
  │  tools/list          │                       │               │
  │─────────────────────►│                       │               │
- │◄─────────────────────┤ 11 tools + schemas    │               │
+ │◄─────────────────────┤ 15 tools + schemas    │               │
  │  tools/call          │                       │               │
  │  get_position        │                       │               │
  │─────────────────────►│  discover(chain,run)  │               │
@@ -217,8 +219,9 @@ subclass. Either way, no `Wallet`.
 
 ## 7. Tool catalogue
 
-All eleven carry `readOnlyHint: true`, `idempotentHint: true`, and
-`openWorldHint: false`. Arguments are semantic.
+All tools carry `readOnlyHint: true`, `idempotentHint: true`, and
+`openWorldHint: false`. Arguments are semantic. `get_skill` (the fifteenth tool)
+is specified in [`spec/mcp-skill.md`](./mcp-skill.md).
 
 | Tool | Arguments | Returns | Backing call |
 |---|---|---|---|
@@ -359,7 +362,7 @@ and let `provider-pool` cool it down for the next call.
 
 Unit / integration:
 
-- [ ] `tools/list` returns exactly the eleven tools, each with a valid schema.
+- [ ] `tools/list` returns exactly the fifteen tools, each with a valid schema.
 - [ ] Each tool returns a valid envelope against a fixture provider.
 - [ ] `get_health` matches `banq health-of` output for three fixed users.
 - [ ] `get_pool`/`get_rates` match `banq rates-of` for all seven pools.

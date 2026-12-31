@@ -331,3 +331,7 @@ export function render_list_event_types(
   const names = events.map((event) => String(event.type)).join(", ");
   return `Supported event types: ${names}`;
 }
+
+export function render_get_skill(data: { content: string }): string {
+  return data.content;
+}
