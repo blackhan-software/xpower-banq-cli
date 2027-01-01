@@ -105,6 +105,15 @@ Deno.test("parse [-b 8]", () => {
   assertEquals(args.rest, []);
 });
 
+Deno.test("parse [space-separated hex option values are preserved]", () => {
+  const addr = "0x" + "ab".repeat(20);
+  assertEquals(parse(["--to", addr]).to, addr);
+  assertEquals(parse(["--acma", addr]).acma, addr);
+  assertEquals(parse(["--gas-limit", "0x10"]).gas_limit, "0x10");
+  assertEquals(parse([addr]).rest, [BigInt(addr)]);
+  assertEquals(parse(["100"]).rest, [100]);
+});
+
 Deno.test("parse [removed private-key options are rejected]", () => {
   const key = "0x" + "11".repeat(32);
   for (

@@ -164,6 +164,13 @@ export function parse(strings: string[]) {
       return arg;
     },
   });
+  const flags = argv as Record<string, unknown>;
+  for (const key of Object.keys(flags)) {
+    const value = flags[key];
+    if (typeof value === "string" && /^0x[0-9a-f]+n$/i.test(value)) {
+      flags[key] = value.slice(0, -1);
+    }
+  }
   return Object.assign(underscore(argv, CLI_OPTIONS.alias), {
     rest: hex2bigint(_),
   });
