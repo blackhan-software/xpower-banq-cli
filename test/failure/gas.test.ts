@@ -22,7 +22,7 @@ Deno.test("banq [supply, 1.0, APOW] invalid private-key", OPTS, () => {
     rest: ["supply", 1.0, "APOW"],
   };
   assertRejects(
-    () => cli_next(args as BanqArgs),
+    () => cli_next(args as unknown as BanqArgs),
     ArgumentError,
     "invalid private-key",
   );
@@ -40,7 +40,7 @@ Deno.test("banq [borrow, 1.0, XPOW] no collateral", {
     const args = anvil.makeArgs({
       rest: ["borrow", 1.0, "XPOW"],
     });
-    const next = await cli_next(args as BanqArgs);
+    const next = await cli_next(args as unknown as BanqArgs);
     // Should return a revert reason (not [true])
     const results = next.value![2];
     assertEquals(results[0] !== true, true);

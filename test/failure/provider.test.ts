@@ -22,7 +22,7 @@ Deno.test("banq [supply, 1.0, APOW] connection refused", OPTS, () => {
     rest: ["supply", 1.0, "APOW"],
   };
   assertRejects(
-    () => cli_next(args as BanqArgs),
+    () => cli_next(args as unknown as BanqArgs),
     Error,
   );
 });
@@ -40,7 +40,7 @@ Deno.test("banq [supply, 1.0, APOW] invalid provider-url", OPTS, () => {
     rest: ["supply", 1.0, "APOW"],
   };
   assertRejects(
-    () => cli_next(args as BanqArgs),
+    () => cli_next(args as unknown as BanqArgs),
     ArgumentError,
     "invalid provider-url",
   );
@@ -59,7 +59,7 @@ Deno.test("banq [supply, 1.0, APOW] multi-provider all refuse", OPTS, () => {
     rest: ["supply", 1.0, "APOW"],
   };
   assertRejects(
-    () => cli_next(args as BanqArgs),
+    () => cli_next(args as unknown as BanqArgs),
     Error,
   );
 });
@@ -77,7 +77,7 @@ Deno.test("banq [supply, 1.0, APOW] multi-provider invalid entry", OPTS, () => {
     rest: ["supply", 1.0, "APOW"],
   };
   assertRejects(
-    () => cli_next(args as BanqArgs),
+    () => cli_next(args as unknown as BanqArgs),
     ArgumentError,
     "invalid provider-url",
   );

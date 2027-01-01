@@ -1,5 +1,5 @@
 import { hex2bigint, suffix_n, underscore } from "../arg/parser.ts";
-import type { Mode, RunVersion } from "../arg/types.ts";
+import { ArgumentError, type Mode, type RunVersion } from "../arg/types.ts";
 import type { Spinner } from "../etc/cli-spinner.ts";
 import { parseArgs } from "../function/parse-args.ts";
 
@@ -48,7 +48,6 @@ const CLI_OPTIONS = {
     "plot": undefined as boolean | string | undefined,
     "pool": undefined as bigint | string | undefined,
     "pow_level": undefined as number | undefined,
-    "private_key": undefined as string | undefined,
     "provider_url": undefined as string | undefined,
     "retry": undefined as number | undefined,
     "retry_gas_factor": undefined as number | undefined,
@@ -98,7 +97,6 @@ const CLI_OPTIONS = {
     "hd_path",
     "network",
     "oracle",
-    "private_key",
     "provider_url",
     "role",
     "to",
@@ -133,7 +131,6 @@ const CLI_OPTIONS = {
     "percent_max": "R",
     "plot": "g",
     "pool": "p",
-    "private_key": "k",
     "role": "r",
     "provider_url": "u",
     "timeout": "T",
@@ -142,28 +139,33 @@ const CLI_OPTIONS = {
   },
 };
 
+const CLI_OPTION_NAMES = new Set<string>([
+  ...Object.keys(CLI_OPTIONS.default),
+  ...CLI_OPTIONS.boolean,
+  ...CLI_OPTIONS.string,
+  ...Object.keys(CLI_OPTIONS.alias),
+  ...Object.values(CLI_OPTIONS.alias),
+]);
+
 /**
  * Parse CLI arguments: hex-literals are treated as bigints.
  */
 export function parse(strings: string[]) {
-  const { _, ...argv } = parseArgs(suffix_n(strings), CLI_OPTIONS);
+  const { _, ...argv } = parseArgs(suffix_n(strings), {
+    ...CLI_OPTIONS,
+    unknown: (arg, key) => {
+      if (key !== undefined) {
+        const name = key.replace(/-/g, "_");
+        if (!CLI_OPTION_NAMES.has(key) && !CLI_OPTION_NAMES.has(name)) {
+          const flag = key.length === 1 ? `-${key}` : `--${key}`;
+          throw new ArgumentError(`unknown option: ${flag}`);
+        }
+      }
+      return arg;
+    },
+  });
   return Object.assign(underscore(argv, CLI_OPTIONS.alias), {
     rest: hex2bigint(_),
   });
 }
 export type BanqArgs = ReturnType<typeof parse>;
-
-/**
- * Security warning when a private key is supplied as a CLI argument.
- *
- * Preferred inputs are `PRIVATE_KEY` in the environment, the local config
- * overlay, or a Ledger hardware wallet.
- */
-export function private_key_warning(
-  args: Partial<Pick<BanqArgs, "private_key">>,
-): string | null {
-  if (typeof args.private_key !== "string" || args.private_key.length === 0) {
-    return null;
-  }
-  return "warning: --private-key is deprecated and exposes secrets via process listings; use PRIVATE_KEY in the environment/config or --ledger instead";
-}
