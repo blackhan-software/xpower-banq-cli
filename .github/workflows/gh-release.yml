@@ -8,6 +8,7 @@ jobs:
   build:
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         platform: [linux, macos, mswin]
@@ -44,9 +45,6 @@ jobs:
         run: deno install --node-modules-dir=auto --allow-scripts=npm:usb@2.9.0,npm:node-hid@2.1.2,npm:keccak@3.0.4
       - name: Run postinstall
         run: python3 npm/postinstall.py node_modules/@ledgerhq
-      - name: Verify Ledger compatibility patch
-        run: deno run -A npm/check-ledger.ts
-        shell: bash
       - name: Verify Ledger compatibility patch
         run: deno run -A npm/check-ledger.ts
       - name: Run checker

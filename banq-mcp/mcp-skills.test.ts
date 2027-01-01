@@ -31,7 +31,8 @@ const TOOL_COUNT_WORDS: Record<string, number> = {
 };
 
 function frontmatter_of(markdown: string): Record<string, unknown> {
-  const match = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(markdown);
+  const normalized = markdown.replace(/\r\n/g, "\n");
+  const match = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(normalized);
   assert(match, "skill is missing YAML frontmatter");
   const parsed = parse_yaml(match[1]);
   assert(
