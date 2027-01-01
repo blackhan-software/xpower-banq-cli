@@ -114,6 +114,15 @@ Deno.test("parse [space-separated hex option values are preserved]", () => {
   assertEquals(parse(["100"]).rest, [100]);
 });
 
+Deno.test("parse [hex pool and address options are preserved]", () => {
+  const addr = "0x" + "ab".repeat(20);
+  assertEquals(parse(["--pool", addr]).pool, addr);
+  assertEquals(parse(["--pool=" + addr]).pool, addr);
+  assertEquals(parse(["--address", addr]).address, addr);
+  assertEquals(parse(["--address=" + addr]).address, addr);
+  assertEquals(parse(["-p", addr]).p, addr);
+});
+
 Deno.test("parse [removed private-key options are rejected]", () => {
   const key = "0x" + "11".repeat(32);
   for (

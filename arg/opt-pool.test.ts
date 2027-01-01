@@ -18,6 +18,11 @@ Deno.test("opt_pool [bigint]", OPTS, () => {
   const result = opt_pool({ pool: address });
   assertEquals(result.address, address);
 });
+Deno.test("opt_pool [hex string]", OPTS, () => {
+  const { address } = opt_pool({ pool: "P000" });
+  const result = opt_pool({ pool: "0x" + address.toString(16) });
+  assertEquals(result.address, address);
+});
 Deno.test("opt_pool [v11c] resolves P000", OPTS, () => {
   const { address, name } = opt_pool({ pool: "P000", contract_run: "v11c" });
   assertEquals(name, "P000");

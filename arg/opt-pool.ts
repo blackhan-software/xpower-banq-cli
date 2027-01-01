@@ -1,5 +1,6 @@
 import type { BanqArgs } from "../banq-cli/cli-args.ts";
 import { address_by, prefix_by } from "../env/find-by.ts";
+import { as_bigint } from "../function/as-bigint.ts";
 import { opt_contract_run } from "./opt-contract-run.ts";
 import { ArgumentError } from "./types.ts";
 
@@ -19,11 +20,12 @@ export function opt_pool(
       return { address, name };
     }
   }
+  const address = typeof arg === "bigint" ? arg : as_bigint(arg);
   // find pool-id by address
-  if (typeof arg === "bigint") {
-    const name = prefix_by(arg);
+  if (address !== undefined) {
+    const name = prefix_by(address);
     if (name !== undefined) {
-      return { address: arg, name };
+      return { address, name };
     }
   }
   throw new ArgumentError(`invalid pool: ${arg}`);

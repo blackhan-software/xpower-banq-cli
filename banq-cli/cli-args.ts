@@ -92,11 +92,13 @@ const CLI_OPTIONS = {
   string: [
     "acma",
     "addr",
+    "address",
     "batch_size",
     "event",
     "hd_path",
     "network",
     "oracle",
+    "pool",
     "provider_url",
     "role",
     "to",
