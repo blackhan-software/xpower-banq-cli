@@ -3,7 +3,7 @@ import { ArgumentError } from "../arg/types.ts";
 import type { BanqArgs } from "../banq-cli/cli-args.ts";
 import { cli_next } from "../banq-cli/cli-router.ts";
 import { addressOf as x } from "../function/address.ts";
-import { Miner } from "../pow/miner.ts";
+import { Miner, nonce_windows, U64_MAX, U64_SIZE } from "../pow/miner.ts";
 import { blockHashOf, mine_loop } from "./xpow-mine.ts";
 
 const OPTS = {
@@ -110,6 +110,14 @@ Deno.test("banq [xpow-mine, nonce-length=-1]", OPTS, () => {
     () => cli_next(args as BanqArgs),
     ArgumentError,
     "invalid nonce-length: -1",
+  );
+});
+Deno.test("banq [xpow-mine, nonce-length=7]", OPTS, () => {
+  const args = { nonce_length: 7, rest: ["xpow-mine"] };
+  assertRejects(
+    () => cli_next(args as BanqArgs),
+    ArgumentError,
+    "invalid nonce-length: 7",
   );
 });
 Deno.test("banq [xpow-mine, ABCD]", OPTS, () => {
@@ -321,4 +329,118 @@ Deno.test("xpow-mine: blockHashOf retries transient RPC errors", async () => {
   assertEquals(waits, [0, 50]);
   assertEquals(errors.length, 1);
   assertEquals(Miner.interval(new Date(100 * HOUR_MS + 1000)), 100n);
+});
+
+Deno.test("xpow-mine: Miner.abi_encode byte length is 20+32+N", () => {
+  const miner = new Miner();
+  const block_hash = "0x" + "aa".repeat(32);
+  assertEquals(miner.abi_encode(1n, 2n, block_hash, 8).length, 20 + 32 + 8);
+  assertEquals(miner.abi_encode(1n, 2n, block_hash, 16).length, 20 + 32 + 16);
+});
+
+Deno.test("xpow-mine: emits fixed-width nonce bytes", async () => {
+  let clock = 100 * HOUR_MS + 1000;
+  const records: Record<string, unknown>[] = [];
+  const lines: string[] = [];
+  await mine_loop({
+    token: 1n,
+    address: 2n,
+    pow_level: 1,
+    nonce_length: 16,
+    json: true,
+    max_intervals: 1,
+    fetch_block_hash: () =>
+      Promise.resolve({
+        block_hash: "0x" + "aa".repeat(32),
+        interval: 100n,
+      }),
+    init_hasher: () =>
+      Promise.resolve((options) => {
+        options.callback?.(0x1234n, 1, HASH);
+        clock = 101 * HOUR_MS + 1000;
+      }),
+    now: () => new Date(clock),
+    sleep_ms: () => Promise.resolve(),
+    random_anchor: () => 1n,
+    emit_record: (record) => records.push(record),
+    emit_line: (line) => lines.push(line),
+  });
+  assertEquals(
+    records[0].nonce,
+    "0x00000000000000000000000000001234",
+  );
+
+  clock = 100 * HOUR_MS + 1000;
+  await mine_loop({
+    token: 1n,
+    address: 2n,
+    pow_level: 1,
+    nonce_length: 8,
+    json: false,
+    max_intervals: 1,
+    fetch_block_hash: () =>
+      Promise.resolve({
+        block_hash: "0x" + "aa".repeat(32),
+        interval: 100n,
+      }),
+    init_hasher: () =>
+      Promise.resolve((options) => {
+        options.callback?.(1n, 1, HASH);
+        clock = 101 * HOUR_MS + 1000;
+      }),
+    now: () => new Date(clock),
+    sleep_ms: () => Promise.resolve(),
+    random_anchor: () => 1n,
+    emit_record: () => {},
+    emit_line: (line) => lines.push(line),
+  });
+  assertEquals(lines[0].includes("nonce=0x0000000000000001"), true);
+});
+
+Deno.test("xpow-mine: nonce windows split/wrap at u64 boundary without gaps or overlaps", () => {
+  const width = 4n;
+  const anchor = U64_MAX - 5n;
+  const gen = nonce_windows(anchor, width);
+  const first = [
+    gen.next().value!,
+    gen.next().value!,
+    gen.next().value!,
+    gen.next().value!,
+  ];
+  assertEquals(first[0], [U64_MAX - 5n, U64_MAX - 2n]);
+  assertEquals(first[1], [U64_MAX - 1n, U64_MAX]);
+  assertEquals(first[2], [0n, 1n]);
+  assertEquals(first[3], [2n, 5n]);
+  for (let i = 1; i < first.length; i++) {
+    assertEquals(first[i][0], (first[i - 1][1] + 1n) % U64_SIZE);
+  }
+});
+
+Deno.test("xpow-mine: nonce windows cover the complete u64 domain", () => {
+  const anchor = 5n;
+  const width = 1n << 63n;
+  const gen = nonce_windows(anchor, width);
+  const segments: [bigint, bigint][] = [];
+  let total = 0n;
+  const first = gen.next().value as [bigint, bigint];
+  segments.push(first);
+  total += first[1] - first[0] + 1n;
+  while (total < U64_SIZE) {
+    const next = gen.next().value as [bigint, bigint];
+    segments.push(next);
+    total += next[1] - next[0] + 1n;
+  }
+  assertEquals(total, U64_SIZE);
+  assertEquals(gen.next().value, first);
+  assertEquals(segments, [
+    [5n, (1n << 63n) + 4n],
+    [(1n << 63n) + 5n, U64_MAX],
+    [0n, 4n],
+  ]);
+  const sorted = [...segments].sort((a, b) => Number(a[0] - b[0]));
+  for (let i = 1; i < sorted.length; i++) {
+    assertEquals(sorted[i][0], sorted[i - 1][1] + 1n);
+  }
+  assertEquals(sorted[0][0], 0n);
+  assertEquals(sorted.at(-1)![1], U64_MAX);
 });

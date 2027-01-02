@@ -715,7 +715,7 @@ function xpow_options() {
   console.log(
     "  " + [
       "--pow-level $N: [8]\t⛏  Required leading zeros",
-      "--nonce-length $N: [8]🔢 Nonce byte length",
+      "--nonce-length $N: [8]🔢 Nonce byte length (minimum 8)",
       "--to $ADDRESS:\t📬 Recipient address [signer]",
     ].join("\n  "),
   );

@@ -5,8 +5,24 @@ import { ArgumentError } from "./types.ts";
 Deno.test("opt_nonce_length [16]", () => {
   assertEquals(opt_nonce_length({ nonce_length: 16 }), { nonce_length: 16 });
 });
-Deno.test("opt_nonce_length [0]", () => {
-  assertEquals(opt_nonce_length({ nonce_length: 0 }), { nonce_length: 0 });
+Deno.test("opt_nonce_length [8]", () => {
+  assertEquals(opt_nonce_length({ nonce_length: 8 }), { nonce_length: 8 });
+});
+Deno.test("opt_nonce_length [0] throws", () => {
+  assertThrows(
+    () => opt_nonce_length({ nonce_length: 0 }),
+    ArgumentError,
+    "invalid nonce-length: 0",
+  );
+});
+Deno.test("opt_nonce_length [1..7] throws", () => {
+  for (let n = 1; n <= 7; n++) {
+    assertThrows(
+      () => opt_nonce_length({ nonce_length: n }),
+      ArgumentError,
+      `invalid nonce-length: ${n}`,
+    );
+  }
 });
 Deno.test("opt_nonce_length [-1] throws", () => {
   assertThrows(

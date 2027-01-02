@@ -7,8 +7,10 @@ export function opt_nonce_length(
   nonce_length: number;
 } {
   const arg = args?.nonce_length ?? 8;
-  if (typeof arg === "number" && arg >= 0) {
-    if (Number.isInteger(arg)) return { nonce_length: arg };
+  if (typeof arg === "number" && Number.isInteger(arg) && arg >= 8) {
+    return { nonce_length: arg };
   }
-  throw new ArgumentError(`invalid nonce-length: ${arg}`);
+  throw new ArgumentError(
+    `invalid nonce-length: ${arg} (minimum 8)`,
+  );
 }

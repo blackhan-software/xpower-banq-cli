@@ -16,7 +16,7 @@ import { hex } from "../function/hex.ts";
 import { sleep } from "../function/sleep.ts";
 import { zip } from "../function/zip.ts";
 import { amount_of } from "../pow/amount.ts";
-import { Miner } from "../pow/miner.ts";
+import { Miner, nonce_windows } from "../pow/miner.ts";
 import { wallet } from "../wallet/index.ts";
 import { discover, resolve_arg_token } from "../env/registry.ts";
 
@@ -28,7 +28,6 @@ import {
   emit_record as write_record,
 } from "./tool/stream-output.ts";
 
-const WINDOW = 65536n;
 const BACKOFF_MS = 1000;
 
 type HasherOptions = NonNullable<Parameters<IHasher["reduce"]>[1]>;
@@ -78,7 +77,7 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
   const { pow_level: pow_level } = opt_pow_level(args);
   assert(pow_level > 0, `invalid pow-level: ${pow_level}`);
   const { nonce_length } = opt_nonce_length(args);
-  assert(nonce_length > 0, `invalid nonce-length: ${nonce_length}`);
+  assert(nonce_length >= 8, `invalid nonce-length: ${nonce_length}`);
   const { address: to } = opt_to(args);
   if (!args.broadcast) {
     return [[token_arg.symbol, pow_level, nonce_length, x(to)], [DRY_RUN]];
@@ -167,8 +166,9 @@ export async function mine_loop(opts: MineLoopOptions): Promise<void> {
       await wait((2 ** Math.min(failures, 5) - 1) * BACKOFF_MS);
       continue;
     }
-    const anchor = anchor_of(opts.nonce_length);
-    for (let i = 0n; !opts.should_stop?.(); i++) {
+    const anchor = BigInt.asUintN(64, anchor_of(opts.nonce_length));
+    for (const [start, end] of nonce_windows(anchor)) {
+      if (opts.should_stop?.()) break;
       const before = now();
       if (
         Miner.interval(before) !== interval ||
@@ -176,8 +176,6 @@ export async function mine_loop(opts: MineLoopOptions): Promise<void> {
       ) {
         break;
       }
-      const lhs_nonce = anchor + WINDOW * i;
-      const rhs_nonce = anchor + WINDOW * (i + 1n);
       hasher({
         callback: (nonce, zeros, hash) => {
           const moment = now();
@@ -187,10 +185,11 @@ export async function mine_loop(opts: MineLoopOptions): Promise<void> {
           ) {
             return;
           }
+          const nonce_text = hex(nonce, opts.nonce_length * 2);
           if (opts.json) {
             emit_record({
               amount: amount_of(zeros),
-              nonce: hex(nonce),
+              nonce: nonce_text,
               to: x(opts.address),
               interval: Number(interval),
               block_hash,
@@ -202,7 +201,7 @@ export async function mine_loop(opts: MineLoopOptions): Promise<void> {
               `[ ⚡ ] ${
                 zip([
                   ["amount", amount_of(zeros)],
-                  ["nonce", hex(nonce)],
+                  ["nonce", nonce_text],
                   ["to", y(opts.address)],
                   ["interval", Number(interval)],
                   ["block-hash", hex(block_hash, 64, 4)],
@@ -213,7 +212,7 @@ export async function mine_loop(opts: MineLoopOptions): Promise<void> {
             );
           }
         },
-        range: [lhs_nonce, rhs_nonce - 1n],
+        range: [start, end],
         zeros: opts.pow_level,
       });
     }
@@ -268,11 +267,7 @@ export async function blockHashOf(
   return { block_hash: undefined, interval: undefined };
 }
 
-function largeRandom(length: number): bigint {
-  while (true) {
-    const bytes = crypto.randomBytes(length);
-    if (bytes[0] > 15) {
-      return BigInt("0x" + bytes.toString("hex"));
-    }
-  }
+function largeRandom(_length: number): bigint {
+  const bytes = crypto.randomBytes(8);
+  return BigInt("0x" + bytes.toString("hex"));
 }
