@@ -272,7 +272,7 @@ export function register_tools(server: McpServerType, ctx: McpContext): void {
         "lower bound, queries the seven days before the anchored upper block; " +
         "each page is additionally bounded by max_blocks/deadline_ms, so use " +
         "next_cursor to continue an incomplete page. Filter by event type, " +
-        "pool, token (market/underlying symbol or address; wrapper contracts match their resolved asset token), user and run; page " +
+        "pool, token (market/underlying symbol or address; wrapper contracts match their resolved asset token), user and run (defaults to the configured run); page " +
         "with the opaque cursor. An empty page with a next_cursor is incomplete, " +
         "not proof of absence. Events include emitted amounts only (vault and " +
         "wrapper share amounts are reported in amounts); no derived balances.",

@@ -149,7 +149,7 @@ async function new_query(
       pool,
       token,
       user,
-      run: args.run,
+      run: args.run ?? ctx.run,
       from_block: range.from_block,
       to_block: range.to_block,
       order,

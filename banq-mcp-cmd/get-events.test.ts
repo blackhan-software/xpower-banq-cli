@@ -67,6 +67,95 @@ Deno.test("mcp get_events: defaults to the last seven days newest first", async 
   );
 });
 
+Deno.test("mcp get_events: default query echoes and filters by configured run", async () => {
+  const provider = new EventTestProvider();
+  provider.logs = [supply(provider, 190)];
+  await with_client(
+    async (client, ctx) => {
+      const data = await call_tool(client, "get_events", {
+        types: ["pool.supply"],
+      });
+      assertEquals(ctx.run, "v12a");
+      assertEquals(data.query.run, ctx.run);
+      assertEquals(data.events.map((e: any) => e.block.number), [190]);
+    },
+    undefined,
+    { provider },
+  );
+});
+
+Deno.test("mcp get_events: default run filter excludes other runs", async () => {
+  const provider = new EventTestProvider();
+  provider.logs = [supply(provider, 190)];
+  await with_client(
+    async (client) => {
+      const result = await client.callTool({
+        name: "get_events",
+        arguments: { types: ["pool.supply"] },
+      });
+      assert(result.isError);
+      assertEquals((result.structuredContent as any).reason, "not_found");
+    },
+    undefined,
+    {
+      provider,
+      event_contracts: [{
+        address: addr(POOL),
+        run: "v11b",
+        family: "pool",
+        pool: "P000",
+      }],
+    },
+  );
+});
+
+Deno.test("mcp get_events: explicit run filter is honored", async () => {
+  const provider = new EventTestProvider();
+  provider.logs = [supply(provider, 190)];
+  await with_client(
+    async (client) => {
+      const data = await call_tool(client, "get_events", {
+        types: ["pool.supply"],
+        run: "v11b",
+      });
+      assertEquals(data.query.run, "v11b");
+      assertEquals(data.events.map((e: any) => e.block.number), [190]);
+    },
+    undefined,
+    {
+      provider,
+      event_contracts: [{
+        address: addr(POOL),
+        run: "v11b",
+        family: "pool",
+        pool: "P000",
+      }],
+    },
+  );
+});
+
+Deno.test("mcp get_events: cursor continuation preserves configured run filter", async () => {
+  const provider = new EventTestProvider();
+  provider.logs = [supply(provider, 190), supply(provider, 195)];
+  await with_client(
+    async (client, ctx) => {
+      const first = await call_tool(client, "get_events", {
+        types: ["pool.supply"],
+        limit: 1,
+      });
+      assertEquals(first.query.run, ctx.run);
+      assert(first.page.next_cursor !== null);
+      const second = await call_tool(client, "get_events", {
+        cursor: first.page.next_cursor,
+      });
+      assertEquals(second.query.run, ctx.run);
+      assertEquals(second.events.map((e: any) => e.block.number), [190]);
+    },
+    undefined,
+    { provider },
+  );
+});
+
 Deno.test("mcp get_events: repeated default queries reuse the resolved range", async () => {
   const provider = new EventTestProvider();
   provider.logs = [supply(provider, 50), supply(provider, 60)];
