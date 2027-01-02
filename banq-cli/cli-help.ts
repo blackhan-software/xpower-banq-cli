@@ -151,6 +151,9 @@ function cmd_token_token(
     `  banq ${command} $LHS_TOKEN $RHS_TOKEN [--options]`,
   );
   oracle_options();
+  if (command === "refresh") {
+    refresh_options();
+  }
   if (command === "retwap") {
     retwap_options();
   }
@@ -655,6 +658,20 @@ function reindex_options() {
     "  " + [
       "-M|--mode $MODE:\t🔄 Position mode (supply, borrow)",
       "-w|--watch [=$RANGE]:\t👀 Watch events (real-time or range)",
+    ].join("\n  "),
+  );
+}
+///
+/// REFRESH OPTIONs
+///
+function refresh_options() {
+  console.log(
+    "\n%cREFRESH OPTIONs",
+    "font-weight: bold",
+  );
+  console.log(
+    "  " + [
+      "--wait:\t\t⏳ Wait through the delayed refresh window and retry",
     ].join("\n  "),
   );
 }

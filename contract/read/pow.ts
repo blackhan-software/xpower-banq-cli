@@ -25,3 +25,10 @@ export async function liquidate_difficulty_of(
 ): Promise<bigint> {
   return BigInt(await pool.liquidateDifficultyOf(partial_exp));
 }
+
+/** @returns proof-of-work difficulty for refreshing an oracle pair. */
+export async function refresh_difficulty_of(
+  oracle: ethers.Contract,
+): Promise<bigint> {
+  return BigInt(await oracle.refreshDifficulty());
+}

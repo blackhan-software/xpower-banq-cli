@@ -8,6 +8,12 @@ export const RETWAP_SELECTOR = ethers.id("retwap(address,address)").slice(
   10,
 );
 
+/** `refresh(address,address)` selector, for the key its delayed flow uses. */
+export const REFRESH_SELECTOR = ethers.id("refresh(address,address)").slice(
+  0,
+  10,
+);
+
 export { fresh_of, stale_of };
 
 /** @returns the `limitedOf` map key for an oracle direction. */
@@ -15,6 +21,14 @@ export function retwap_key(source: string, target: string): string {
   return ethers.solidityPackedKeccak256(
     ["bytes4", "address", "address"],
     [RETWAP_SELECTOR, source, target],
+  );
+}
+
+/** @returns the `delayedOf` map key for a two-step refresh direction. */
+export function refresh_key(source: string, target: string): string {
+  return ethers.solidityPackedKeccak256(
+    ["bytes4", "address", "address"],
+    [REFRESH_SELECTOR, source, target],
   );
 }
 
@@ -84,6 +98,23 @@ export async function read_retwap_sample(
 ): Promise<RetwapSampleRaw> {
   const result = await oracle.limitedOf(
     retwap_key(source, target),
+  ) as ethers.Result;
+  return {
+    delta: Number(result[0] ?? 0n),
+    pending: Boolean(result[1]),
+  };
+}
+
+export type DelayedSampleRaw = { delta: number; pending: boolean };
+
+/** @returns raw `delayedOf` state for a refresh key. */
+export async function read_delayed_sample(
+  oracle: ethers.Contract,
+  source: string,
+  target: string,
+): Promise<DelayedSampleRaw> {
+  const result = await oracle.delayedOf(
+    refresh_key(source, target),
   ) as ethers.Result;
   return {
     delta: Number(result[0] ?? 0n),

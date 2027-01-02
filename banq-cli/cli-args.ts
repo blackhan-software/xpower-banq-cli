@@ -63,6 +63,7 @@ const CLI_OPTIONS = {
     "to": undefined as bigint | string | undefined,
     "timeout": undefined as number | undefined,
     "tx": false,
+    "wait": false,
     "watch": undefined as string | undefined,
     "wrapped": false,
   },
@@ -87,6 +88,7 @@ const CLI_OPTIONS = {
     "testnet",
     "timestamps",
     "tx",
+    "wait",
     "wrapped",
   ],
   string: [
