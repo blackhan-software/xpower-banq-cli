@@ -1,4 +1,5 @@
 import { ethers, hexlify } from "ethers";
+import type { IHasher } from "@blackhan-software/wasm-miner";
 import crypto from "node:crypto";
 import XPOW_ABI from "../contract/abi/xpow-abi.json" with { type: "json" };
 
@@ -22,7 +23,44 @@ import { discover, resolve_arg_token } from "../env/registry.ts";
 import type { BanqArgs } from "../banq-cli/cli-args.ts";
 import { type CommandResult, DRY_RUN } from "./types.ts";
 import { list_options } from "./tool/completions.ts";
-import { emit_line, emit_record } from "./tool/stream-output.ts";
+import {
+  emit_line as write_line,
+  emit_record as write_record,
+} from "./tool/stream-output.ts";
+
+const WINDOW = 65536n;
+const BACKOFF_MS = 1000;
+
+type HasherOptions = NonNullable<Parameters<IHasher["reduce"]>[1]>;
+export type MinerHasher = (options: HasherOptions) => unknown;
+export type BlockHashInfo = {
+  block_hash?: string;
+  interval?: bigint;
+};
+
+export type MineLoopOptions = {
+  token: bigint;
+  address: bigint;
+  pow_level: number;
+  nonce_length: number;
+  json: boolean;
+  fetch_block_hash: () => Promise<BlockHashInfo>;
+  init_hasher?: (opts: {
+    token: bigint;
+    address: bigint;
+    block_hash: string;
+    nonce_length: number;
+    interval: bigint;
+  }) => Promise<MinerHasher>;
+  now?: () => Date;
+  sleep_ms?: (ms: number) => Promise<void>;
+  random_anchor?: (nonce_length: number) => bigint;
+  emit_record?: (record: Record<string, unknown>) => void;
+  emit_line?: (line: string) => void;
+  on_error?: (e: unknown) => void;
+  max_intervals?: number;
+  should_stop?: () => boolean;
+};
 
 /**
  * xpow-mine [$XPOW] [--options]
@@ -57,88 +95,179 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
     XPOW_ABI,
     signer,
   );
-  const { block_hash, interval } = await blockHashOf(xpow, 5);
-  assert(block_hash > 0, `invalid block-hash: ${block_hash}`);
-  assert(interval > 0, `invalid interval: ${interval}`);
-  const hasher = await new Miner().init(
+  await mine_loop({
     token,
-    bito,
-    block_hash,
+    address: bito,
+    pow_level,
     nonce_length,
-  );
-  assert(
-    typeof hasher === "function",
-  );
-  const anchor = largeRandom(nonce_length);
-  for (let i = 0n, j = 1n; true; i += 1n, j += 1n) {
-    const lhs_nonce = anchor + 65536n * i;
-    const rhs_nonce = anchor + 65536n * j;
-    hasher({
-      callback: (nonce, zeros, hash) => {
-        const now = new Date();
-        if (args.json) {
-          emit_record({
-            amount: amount_of(zeros),
-            nonce: hex(nonce),
-            to: x(bito),
-            interval: Number(interval),
-            block_hash,
-            hash: hexlify(hash),
-            now: now.toISOString(),
-          });
-        } else {
-          emit_line(
-            `[ ⚡ ] ${
-              zip([
-                ["amount", amount_of(zeros)],
-                ["nonce", hex(nonce)],
-                ["to", y(bito)],
-                ["interval", Number(interval)],
-                ["block-hash", hex(block_hash, 64, 4)],
-                ["hash", hex(hexlify(hash), 64, 8)],
-                ["now", now.toISOString()],
-              ])
-            }`,
-          );
-        }
-      },
-      range: [lhs_nonce, rhs_nonce - 1n],
-      zeros: pow_level,
-    });
+    json: Boolean(args.json),
+    fetch_block_hash: () =>
+      blockHashOf(xpow, 5, 1000, { on_error: console.error }),
+  });
+  return [[], []];
+}
+
+/**
+ * Mine bounded nonce windows for each PoW interval, refetching the interval's
+ * block hash when the hour rolls over or the interval expires.
+ */
+export async function mine_loop(opts: MineLoopOptions): Promise<void> {
+  const now = opts.now ?? (() => new Date());
+  const wait = opts.sleep_ms ?? sleep;
+  const init_hasher = opts.init_hasher ??
+    (async ({ token, address, block_hash, nonce_length }) =>
+      (await new Miner().init(
+        token,
+        address,
+        block_hash,
+        nonce_length,
+      )) as MinerHasher);
+  const anchor_of = opts.random_anchor ?? largeRandom;
+  const emit_record = opts.emit_record ?? write_record;
+  const emit_line = opts.emit_line ?? write_line;
+  const report = opts.on_error ?? console.error;
+
+  let completed = 0;
+  let failures = 0;
+  while (!opts.should_stop?.()) {
+    let info: BlockHashInfo;
+    try {
+      info = await opts.fetch_block_hash();
+    } catch (e) {
+      report(e);
+      failures++;
+      await wait((2 ** Math.min(failures, 5) - 1) * BACKOFF_MS);
+      continue;
+    }
+    if (
+      !info.block_hash || !info.interval ||
+      BigInt(info.block_hash) === 0n || BigInt(info.interval) === 0n
+    ) {
+      failures++;
+      report(new Error("invalid block-hash or interval"));
+      await wait((2 ** Math.min(failures, 5) - 1) * BACKOFF_MS);
+      continue;
+    }
+    failures = 0;
+    const block_hash = String(info.block_hash);
+    const interval = BigInt(info.interval);
+    const started_at = now();
+    let hasher: MinerHasher;
+    try {
+      hasher = await init_hasher({
+        token: opts.token,
+        address: opts.address,
+        block_hash,
+        nonce_length: opts.nonce_length,
+        interval,
+      });
+    } catch (e) {
+      report(e);
+      failures++;
+      await wait((2 ** Math.min(failures, 5) - 1) * BACKOFF_MS);
+      continue;
+    }
+    const anchor = anchor_of(opts.nonce_length);
+    for (let i = 0n; !opts.should_stop?.(); i++) {
+      const before = now();
+      if (
+        Miner.interval(before) !== interval ||
+        Miner.expired(started_at, before)
+      ) {
+        break;
+      }
+      const lhs_nonce = anchor + WINDOW * i;
+      const rhs_nonce = anchor + WINDOW * (i + 1n);
+      hasher({
+        callback: (nonce, zeros, hash) => {
+          const moment = now();
+          if (
+            Miner.interval(moment) !== interval ||
+            Miner.expired(started_at, moment)
+          ) {
+            return;
+          }
+          if (opts.json) {
+            emit_record({
+              amount: amount_of(zeros),
+              nonce: hex(nonce),
+              to: x(opts.address),
+              interval: Number(interval),
+              block_hash,
+              hash: hexlify(hash),
+              now: moment.toISOString(),
+            });
+          } else {
+            emit_line(
+              `[ ⚡ ] ${
+                zip([
+                  ["amount", amount_of(zeros)],
+                  ["nonce", hex(nonce)],
+                  ["to", y(opts.address)],
+                  ["interval", Number(interval)],
+                  ["block-hash", hex(block_hash, 64, 4)],
+                  ["hash", hex(hexlify(hash), 64, 8)],
+                  ["now", moment.toISOString()],
+                ])
+              }`,
+            );
+          }
+        },
+        range: [lhs_nonce, rhs_nonce - 1n],
+        zeros: opts.pow_level,
+      });
+    }
+    completed++;
+    if (opts.max_intervals !== undefined && completed >= opts.max_intervals) {
+      return;
+    }
   }
 }
-async function blockHashOf(
+
+export async function blockHashOf(
   xpow: ethers.Contract,
   attempts: number,
   ms = 1000,
-) {
+  deps: {
+    now?: () => Date;
+    sleep?: (ms: number) => Promise<void>;
+    on_error?: (e: unknown) => void;
+  } = {},
+): Promise<BlockHashInfo> {
+  const now = deps.now ?? (() => new Date());
+  const wait = deps.sleep ?? sleep;
+  const report = deps.on_error ?? ((e: unknown) => console.error(e));
   for (let i = 0; i < attempts; i++) {
     // delay by an exponential backoff
-    await sleep(
+    await wait(
       (2 ** i - 1) * ms,
     );
     // get current-interval from contract
     const interval = await xpow.currentInterval().catch((e: unknown) => {
-      console.error(e);
+      report(e);
       return null;
     });
-    if (!interval || interval != Miner.interval() || !BigInt(interval)) {
+    if (
+      !interval || BigInt(interval) !== Miner.interval(now()) ||
+      !BigInt(interval)
+    ) {
       continue;
     }
     // get block-hash for current-interval
     const block_hash = await xpow.blockHashOf(interval).catch(
       (e: unknown) => {
-        console.error(e);
+        report(e);
         return null;
       },
     );
     if (!block_hash || !BigInt(block_hash)) {
       continue;
     }
-    return { block_hash, interval };
+    return { block_hash, interval: BigInt(interval) };
   }
   return { block_hash: undefined, interval: undefined };
 }
+
 function largeRandom(length: number): bigint {
   while (true) {
     const bytes = crypto.randomBytes(length);

@@ -36,8 +36,8 @@ export class Miner {
     );
     return arrayify(template.slice(2));
   }
-  static expired(timestamp: Date) {
-    return this.interval() > this.interval(timestamp);
+  static expired(timestamp: Date, now = new Date()) {
+    return this.interval(now) > this.interval(timestamp);
   }
   static interval(now = new Date()) {
     return BigInt(Math.floor(now.getTime() / PERIOD_MS));
