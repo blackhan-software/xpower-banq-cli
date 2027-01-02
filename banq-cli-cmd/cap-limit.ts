@@ -6,6 +6,7 @@ import { opt_increase } from "../arg/opt-increase.ts";
 import { opt_mode } from "../arg/opt-mode.ts";
 import { opt_pool } from "../arg/opt-pool.ts";
 import { opt_retry } from "../arg/opt-retry.ts";
+import { opt_timeout } from "../arg/opt-timeout.ts";
 
 import type { Mode } from "../arg/types.ts";
 import type { BanqArgs } from "../banq-cli/cli-args.ts";
@@ -66,6 +67,7 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
       call(
         () => CAPS[method(mode, op)](x(pool), x(token), value, gas_options),
         [symbol, mode, op, value],
+        opt_timeout(args),
       ));
   }
   //
@@ -76,6 +78,7 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
     call(
       () => POOL[method(mode, op)](x(token), value, gas_options),
       [symbol, mode, op, value],
+      opt_timeout(args),
     ));
 }
 function method(mode: Mode, op: Op) {

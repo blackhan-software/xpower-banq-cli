@@ -39,6 +39,7 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
     value,
     account,
     opt_gas(args),
+    opt_timeout(args),
   );
   if (reason !== null) {
     return [[amount, symbol], [reason]];
@@ -63,5 +64,6 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
   return await call(
     () => POOL["supply(address,uint256)"](x(token), value, opt_gas(args)),
     [amount, symbol],
+    opt_timeout(args),
   );
 }

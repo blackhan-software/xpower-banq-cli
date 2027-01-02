@@ -52,5 +52,6 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
   return await call(
     () => POOL["borrow(address,uint256)"](x(token), value, opt_gas(args)),
     [amount, symbol],
+    opt_timeout(args),
   );
 }

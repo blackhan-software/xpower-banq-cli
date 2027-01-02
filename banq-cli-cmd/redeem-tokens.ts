@@ -2,6 +2,7 @@ import { arg_amount } from "../arg/arg-amount.ts";
 import { arg_token } from "../arg/arg-token.ts";
 import { opt_pool } from "../arg/opt-pool.ts";
 import { opt_gas } from "../arg/opt-gas.ts";
+import { opt_timeout } from "../arg/opt-timeout.ts";
 
 import type { BanqArgs } from "../banq-cli/cli-args.ts";
 import { addressOf as x } from "../function/address.ts";
@@ -35,5 +36,6 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
   return await call(
     () => POOL["redeem(address,uint256)"](x(token), value, opt_gas(args)),
     [amount, symbol],
+    opt_timeout(args),
   );
 }

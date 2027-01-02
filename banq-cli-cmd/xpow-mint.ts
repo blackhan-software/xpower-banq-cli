@@ -5,6 +5,7 @@ import { arg_token_by } from "../arg/arg-token-by.ts";
 import { opt_batch_size } from "../arg/opt-batch-size.ts";
 import { opt_contract_run } from "../arg/opt-contract-run.ts";
 import { opt_gas } from "../arg/opt-gas.ts";
+import { opt_timeout } from "../arg/opt-timeout.ts";
 
 import { addressOf as x } from "../function/address.ts";
 import { require_provider } from "../function/provider.ts";
@@ -75,29 +76,35 @@ async function stream(
     await execute(args, xpow, iface, rest);
   }
 }
-async function execute(
+export type ExecuteIO = {
+  log?: (args: BanqArgs, group: NonceData[], nonces: string[]) => void;
+  error?: (line: string) => void;
+};
+
+export async function execute(
   args: BanqArgs,
   xpow: ethers.Contract,
   iface: Interface,
   group: NonceData[],
+  io: ExecuteIO = {},
 ) {
+  const error = io.error ?? console.error;
   const { to, block_hash } = group[0];
   const nonces = group.map((data) => data.nonce);
   try {
-    if (group.length > 1) {
-      await xpow.mintBatch(to, block_hash, nonces, opt_gas(args));
-    } else {
-      await xpow.mint(to, block_hash, nonces[0], opt_gas(args));
-    }
+    const tx = group.length > 1
+      ? await xpow.mintBatch(to, block_hash, nonces, opt_gas(args))
+      : await xpow.mint(to, block_hash, nonces[0], opt_gas(args));
+    await tx.wait(1, opt_timeout(args));
   } catch (e) {
     if (isCallException(e) && e.data) {
-      console.error(JSON.stringify(iface.parseError(e.data)));
+      error(JSON.stringify(iface.parseError(e.data)));
     } else {
-      console.error(JSON.stringify(e));
+      error(JSON.stringify(e));
     }
     return;
   }
-  log(args, group, nonces);
+  (io.log ?? log)(args, group, nonces);
 }
 function log(
   args: BanqArgs,

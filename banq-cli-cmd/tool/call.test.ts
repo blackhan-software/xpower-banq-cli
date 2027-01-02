@@ -14,6 +14,22 @@ Deno.test("call: success returns [args, [BROADCAST]]", async () => {
   );
   assertEquals(result, [[1.0, "APOW"], [BROADCAST]]);
 });
+Deno.test("call: transaction response waits for receipt with timeout", async () => {
+  const waited: [number | undefined, number | undefined][] = [];
+  const result = await call(
+    () =>
+      Promise.resolve({
+        wait: (confirmations?: number, timeout?: number) => {
+          waited.push([confirmations, timeout]);
+          return Promise.resolve({ status: 1 });
+        },
+      }),
+    [1.0, "APOW"],
+    1234,
+  );
+  assertEquals(result, [[1.0, "APOW"], [BROADCAST]]);
+  assertEquals(waited, [[1, 1234]]);
+});
 /**
  * @group call: call-exception
  */
@@ -27,6 +43,21 @@ Deno.test("call: CALL_EXCEPTION returns [args, [reason]]", async () => {
   assertEquals(results.length, 1);
   assertEquals(results[0] instanceof CommandFailure, true);
   assertEquals((results[0] as CommandFailure).reason, "insufficient balance");
+});
+Deno.test("call: receipt wait CALL_EXCEPTION returns [args, [reason]]", async () => {
+  const result = await call(
+    () =>
+      Promise.resolve({
+        wait: () => Promise.reject(call_exception("receipt reverted")),
+      }),
+    [1.0, "APOW"],
+    1234,
+  );
+  const [args, results] = result;
+  assertEquals(args, [1.0, "APOW"]);
+  assertEquals(results.length, 1);
+  assertEquals(results[0] instanceof CommandFailure, true);
+  assertEquals((results[0] as CommandFailure).reason, "receipt reverted");
 });
 Deno.test("call: CALL_EXCEPTION with null reason", async () => {
   const err = makeError("revert", "CALL_EXCEPTION", {
@@ -57,5 +88,20 @@ Deno.test("call: non-CALL_EXCEPTION rethrows", async () => {
     () => call(() => Promise.reject(new Error("network")), ["APOW"]),
     Error,
     "network",
+  );
+});
+Deno.test("call: receipt wait timeout rethrows", async () => {
+  await assertRejects(
+    () =>
+      call(
+        () =>
+          Promise.resolve({
+            wait: () => Promise.reject(new Error("timeout")),
+          }),
+        ["APOW"],
+        1234,
+      ),
+    Error,
+    "timeout",
   );
 });

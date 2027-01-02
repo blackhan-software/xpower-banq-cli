@@ -4,6 +4,7 @@ import { arg_token } from "../arg/arg-token.ts";
 import { opt_contract_run } from "../arg/opt-contract-run.ts";
 import { opt_gas } from "../arg/opt-gas.ts";
 import { opt_oracle } from "../arg/opt-oracle.ts";
+import { opt_timeout } from "../arg/opt-timeout.ts";
 
 import type { BanqArgs } from "../banq-cli/cli-args.ts";
 import { addressOf as x } from "../function/address.ts";
@@ -50,5 +51,6 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
   return await call(
     () => ORACLE.refresh(x(source), x(target), opt_gas(args)),
     [src_symbol, tgt_symbol],
+    opt_timeout(args),
   );
 }

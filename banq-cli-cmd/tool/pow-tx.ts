@@ -33,11 +33,12 @@ export async function pow_send(opts: {
     blockHash: pool.blockHash(),
   }, timeout);
   try {
-    await signer.sendTransaction({
+    const tx = await signer.sendTransaction({
       data,
       to: pool.target as string,
       ...gas,
     });
+    await tx.wait(1, timeout);
   } catch (e) {
     if (isCallException(e)) {
       return failure(revert_reason_of(e));

@@ -16,7 +16,7 @@ Deno.test("pow_send: encodes selector + params correctly", async () => {
       ),
     sendTransaction: (tx: { data: string; to: string }) => {
       captured = tx;
-      return Promise.resolve();
+      return Promise.resolve({ wait: () => Promise.resolve() });
     },
   };
   const pool = {
@@ -52,6 +52,41 @@ Deno.test("pow_send: encodes selector + params correctly", async () => {
   );
   assertEquals(captured!.data, sig + params.slice(2));
 });
+Deno.test("pow_send: waits for receipt with timeout", async () => {
+  const waited: [number | undefined, number | undefined][] = [];
+  const signer = {
+    getAddress: () =>
+      Promise.resolve(
+        "0x0000000000000000000000000000000000000001",
+      ),
+    sendTransaction: () =>
+      Promise.resolve({
+        wait: (confirmations?: number, timeout?: number) => {
+          waited.push([confirmations, timeout]);
+          return Promise.resolve({ status: 1 });
+        },
+      }),
+  };
+  const pool = {
+    target: "0x0000000000000000000000000000000000000002",
+    blockHash: () =>
+      Promise.resolve(
+        "0x" + "00".repeat(32),
+      ),
+  };
+  const result = await pow_send({
+    pool: pool as never,
+    signer: signer as never,
+    selector: "supply(address,uint256)",
+    token: "0x0000000000000000000000000000000000000003",
+    value: 1n,
+    difficulty: 0n,
+    timeout: 4321,
+    gas: {},
+  });
+  assertEquals(result, null);
+  assertEquals(waited, [[1, 4321]]);
+});
 /**
  * @group pow_send: call-exception
  */
@@ -82,6 +117,37 @@ Deno.test("pow_send: CALL_EXCEPTION returns reason", async () => {
   });
   assertEquals(result instanceof CommandFailure, true);
   assertEquals((result as CommandFailure).reason, "pool paused");
+});
+Deno.test("pow_send: receipt wait CALL_EXCEPTION returns reason", async () => {
+  const signer = {
+    getAddress: () =>
+      Promise.resolve(
+        "0x0000000000000000000000000000000000000001",
+      ),
+    sendTransaction: () =>
+      Promise.resolve({
+        wait: () => Promise.reject(call_exception("receipt reverted")),
+      }),
+  };
+  const pool = {
+    target: "0x0000000000000000000000000000000000000002",
+    blockHash: () =>
+      Promise.resolve(
+        "0x" + "00".repeat(32),
+      ),
+  };
+  const result = await pow_send({
+    pool: pool as never,
+    signer: signer as never,
+    selector: "supply(address,uint256)",
+    token: "0x0000000000000000000000000000000000000003",
+    value: 1n,
+    difficulty: 0n,
+    timeout: 1000,
+    gas: {},
+  });
+  assertEquals(result instanceof CommandFailure, true);
+  assertEquals((result as CommandFailure).reason, "receipt reverted");
 });
 /**
  * @group pow_send: non-call-exception
@@ -117,6 +183,40 @@ Deno.test("pow_send: non-CALL_EXCEPTION rethrows", async () => {
     "timeout",
   );
 });
+Deno.test("pow_send: receipt wait timeout rethrows", async () => {
+  const signer = {
+    getAddress: () =>
+      Promise.resolve(
+        "0x0000000000000000000000000000000000000001",
+      ),
+    sendTransaction: () =>
+      Promise.resolve({
+        wait: () => Promise.reject(new Error("receipt timeout")),
+      }),
+  };
+  const pool = {
+    target: "0x0000000000000000000000000000000000000002",
+    blockHash: () =>
+      Promise.resolve(
+        "0x" + "00".repeat(32),
+      ),
+  };
+  await assertRejects(
+    () =>
+      pow_send({
+        pool: pool as never,
+        signer: signer as never,
+        selector: "supply(address,uint256)",
+        token: "0x0000000000000000000000000000000000000003",
+        value: 1n,
+        difficulty: 0n,
+        timeout: 1000,
+        gas: {},
+      }),
+    Error,
+    "receipt timeout",
+  );
+});
 /**
  * @group pow_send: gas forwarding
  */
@@ -129,7 +229,7 @@ Deno.test("pow_send: forwards gas options to transaction", async () => {
       ),
     sendTransaction: (tx: Record<string, unknown>) => {
       captured = tx;
-      return Promise.resolve();
+      return Promise.resolve({ wait: () => Promise.resolve() });
     },
   };
   const pool = {

@@ -2,6 +2,9 @@ import { assertEquals, assertRejects } from "@std/assert";
 import { ArgumentError } from "../arg/types.ts";
 import type { BanqArgs } from "../banq-cli/cli-args.ts";
 import { cli_next } from "../banq-cli/cli-router.ts";
+import { call_exception } from "../test/call-exception.ts";
+import { execute } from "./xpow-mint.ts";
+import type { NonceData } from "./tool/nonce-batch.ts";
 
 const OPTS = {
   permissions: { env: true },
@@ -62,4 +65,80 @@ Deno.test("banq [xpow-mint, --batch-size=-1]", OPTS, () => {
     ArgumentError,
     "invalid batch-size: -1",
   );
+});
+/**
+ * @group broadcast receipt handling
+ */
+const NONCE: NonceData = {
+  amount: 1,
+  block_hash: "0x" + "00".repeat(32),
+  hash: "0x" + "11".repeat(32),
+  interval: 10,
+  nonce: "0x1",
+  now: "2027-01-01T00:00:00.000Z",
+  to: "0x0000000000000000000000000000000000000001",
+};
+Deno.test("xpow-mint: logs only after receipt wait resolves", async () => {
+  let started!: () => void;
+  const wait_started = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  let finish!: () => void;
+  const wait_done = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const waited: [number | undefined, number | undefined][] = [];
+  const xpow = {
+    mint: () =>
+      Promise.resolve({
+        wait: (confirmations?: number, timeout?: number) => {
+          waited.push([confirmations, timeout]);
+          started();
+          return wait_done;
+        },
+      }),
+  };
+  const logs: string[][] = [];
+  const errors: string[] = [];
+  const args = { broadcast: true, timeout: 4321 };
+  const pending = execute(
+    args as BanqArgs,
+    xpow as never,
+    {} as never,
+    [NONCE],
+    {
+      log: (_args, _group, nonces) => logs.push(nonces),
+      error: (line) => errors.push(line),
+    },
+  );
+  await wait_started;
+  assertEquals(logs, []);
+  assertEquals(waited, [[1, 4321]]);
+  finish();
+  await pending;
+  assertEquals(errors, []);
+  assertEquals(logs, [["0x1"]]);
+});
+Deno.test("xpow-mint: failed receipt wait logs error without success", async () => {
+  const xpow = {
+    mint: () =>
+      Promise.resolve({
+        wait: () => Promise.reject(call_exception("receipt reverted")),
+      }),
+  };
+  const logs: string[][] = [];
+  const errors: string[] = [];
+  const args = { broadcast: true, timeout: 4321 };
+  await execute(
+    args as BanqArgs,
+    xpow as never,
+    { parseError: () => ({ message: "receipt reverted" }) } as never,
+    [NONCE],
+    {
+      log: (_args, _group, nonces) => logs.push(nonces),
+      error: (line) => errors.push(line),
+    },
+  );
+  assertEquals(logs, []);
+  assertEquals(errors.length, 1);
 });

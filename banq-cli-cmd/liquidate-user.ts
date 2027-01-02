@@ -5,6 +5,7 @@ import { arg_number } from "../arg/arg-number.ts";
 import { opt_contract_run } from "../arg/opt-contract-run.ts";
 import { opt_gas } from "../arg/opt-gas.ts";
 import { opt_pool } from "../arg/opt-pool.ts";
+import { opt_timeout } from "../arg/opt-timeout.ts";
 
 import type { BanqArgs } from "../banq-cli/cli-args.ts";
 import { addressOf as x } from "../function/address.ts";
@@ -36,5 +37,6 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
   return await call(
     () => POOL.liquidate(x(user), partial_exp, opt_gas(args)),
     [x(user), partial_exp],
+    opt_timeout(args),
   );
 }
