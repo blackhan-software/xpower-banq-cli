@@ -3,7 +3,7 @@ import { ArgumentError } from "../arg/types.ts";
 import type { BanqArgs } from "../banq-cli/cli-args.ts";
 import { cli_next } from "../banq-cli/cli-router.ts";
 import { call_exception } from "../test/call-exception.ts";
-import { execute } from "./xpow-mint.ts";
+import { execute, stream } from "./xpow-mint.ts";
 import type { NonceData } from "./tool/nonce-batch.ts";
 
 const OPTS = {
@@ -141,4 +141,80 @@ Deno.test("xpow-mint: failed receipt wait logs error without success", async () 
   );
   assertEquals(logs, []);
   assertEquals(errors.length, 1);
+});
+
+function readable_of(text: string): ReadableStream<Uint8Array> {
+  const bytes = new TextEncoder().encode(text);
+  return new ReadableStream({
+    start(controller) {
+      if (bytes.length > 0) controller.enqueue(bytes);
+      controller.close();
+    },
+  });
+}
+
+function nonce_line(index: number): string {
+  return JSON.stringify({
+    ...NONCE,
+    nonce: `0x${index}`,
+  });
+}
+
+Deno.test("xpow-mint: closed ReadableStream resolves without lock error", async () => {
+  let calls = 0;
+  const closed = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.close();
+    },
+  });
+  await stream(
+    { broadcast: true } as BanqArgs,
+    1n,
+    1,
+    closed,
+    {
+      execute: () => {
+        calls++;
+        return Promise.resolve();
+      },
+    },
+  );
+  assertEquals(calls, 0);
+});
+
+Deno.test("xpow-mint: multiple lines and EOF flush pending group once", async () => {
+  const groups: string[][] = [];
+  await stream(
+    { broadcast: true } as BanqArgs,
+    1n,
+    4,
+    readable_of([nonce_line(1), nonce_line(2), nonce_line(3)].join("\n")),
+    {
+      execute: (_args, _xpow, _iface, group) => {
+        groups.push(group.map((item) => item.nonce));
+        return Promise.resolve();
+      },
+    },
+  );
+  assertEquals(groups, [["0x1", "0x2", "0x3"]]);
+});
+
+Deno.test("xpow-mint: full batches then EOF flush without re-entry", async () => {
+  const groups: string[][] = [];
+  await stream(
+    { broadcast: true } as BanqArgs,
+    1n,
+    2,
+    readable_of(
+      [nonce_line(1), nonce_line(2), nonce_line(3), nonce_line(4)]
+        .join("\n") + "\n",
+    ),
+    {
+      execute: (_args, _xpow, _iface, group) => {
+        groups.push(group.map((item) => item.nonce));
+        return Promise.resolve();
+      },
+    },
+  );
+  assertEquals(groups, [["0x1", "0x2"], ["0x3", "0x4"]]);
 });

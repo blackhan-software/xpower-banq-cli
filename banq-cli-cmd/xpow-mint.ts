@@ -15,7 +15,7 @@ import { wallet } from "../wallet/index.ts";
 import { discover, resolve_arg_token } from "../env/registry.ts";
 
 import type { BanqArgs } from "../banq-cli/cli-args.ts";
-import { type CommandResult, DRY_RUN } from "./types.ts";
+import { BROADCAST, type CommandResult, DRY_RUN } from "./types.ts";
 import { list_options } from "./tool/completions.ts";
 import { emit_line, emit_record } from "./tool/stream-output.ts";
 import { NonceBatch, type NonceData } from "./tool/nonce-batch.ts";
@@ -24,9 +24,8 @@ import { NonceBatch, type NonceData } from "./tool/nonce-batch.ts";
  * xpow-mint [--options]
  *
  * @note Logs errors directly via `console.error` (instead of returning them in
- * result tuple), because this is a long-running streaming command designed for
- * `xpow-mine | xpow-mint` FIFO pipeline — it must survive transient errors and
- * continue consuming from stdin.
+ * result tuple), because this is a streaming command designed for the
+ * `xpow-mine | xpow-mint` FIFO pipeline.
  */
 export async function command(args: BanqArgs): Promise<CommandResult> {
   if (args.list_options) {
@@ -42,38 +41,83 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
   const reg = await discover(require_provider(signer), run);
   const { address: token, symbol } = resolve_arg_token(token_arg, reg);
   assert(token > 0, `invalid token: ${symbol}`);
-  while (true) {
-    await stream(args, token, batch_size, Deno.stdin.readable);
-  }
+  await stream(args, token, batch_size, Deno.stdin.readable);
+  return [[token_arg.symbol, batch_size], [BROADCAST]];
 }
-async function stream(
+
+export type StreamDeps = ExecuteIO & {
+  execute?: (
+    args: BanqArgs,
+    xpow: ethers.Contract,
+    iface: Interface,
+    group: NonceData[],
+    io?: ExecuteIO,
+  ) => Promise<void>;
+  open?: () => Promise<{
+    xpow: ethers.Contract;
+    iface: Interface;
+  }>;
+  xpow?: ethers.Contract;
+  iface?: Interface;
+};
+
+export async function stream(
   args: BanqArgs,
   token: bigint,
   batch_size: number,
   readable: ReadableStream<Uint8Array>,
+  deps: StreamDeps = {},
 ) {
-  const { signer } = await wallet(args);
-  const xpow = new ethers.Contract(
-    x(token),
-    XPOW_ABI,
-    signer,
-  );
-  const iface = new Interface(XPOW_ABI);
+  const run = deps.execute ?? execute;
+  let xpow = deps.xpow;
+  let iface = deps.iface;
+  if (!xpow || !iface) {
+    if (deps.open) {
+      const opened = await deps.open();
+      xpow = xpow ?? opened.xpow;
+      iface = iface ?? opened.iface;
+    } else if (deps.execute) {
+      xpow = xpow ?? ({} as ethers.Contract);
+      iface = iface ?? ({} as Interface);
+    } else {
+      const { signer } = await wallet(args);
+      xpow = new ethers.Contract(
+        x(token),
+        XPOW_ABI,
+        signer,
+      );
+      iface = new Interface(XPOW_ABI);
+    }
+  }
   const reader = readable.pipeThrough(
     new TextDecoderStream(),
   );
   const nonce_batch = new NonceBatch(batch_size);
-  for await (const line of reader) {
+  const consume = async (line: string) => {
     const data = try_parse(line);
-    if (!data) continue;
+    if (!data) return;
     const group = nonce_batch.push(data);
     if (group) {
-      await execute(args, xpow, iface, group);
+      await run(args, xpow, iface, group, deps);
     }
+  };
+  let buffer = "";
+  for await (const chunk of reader) {
+    buffer += chunk;
+    let newline = buffer.indexOf("\n");
+    while (newline >= 0) {
+      const line = buffer.slice(0, newline);
+      buffer = buffer.slice(newline + 1);
+      await consume(line);
+      newline = buffer.indexOf("\n");
+    }
+  }
+  if (buffer.length > 0) {
+    await consume(buffer);
   }
   const rest = nonce_batch.flush();
   if (rest.length) {
-    await execute(args, xpow, iface, rest);
+    await run(args, xpow, iface, rest, deps);
   }
 }
 export type ExecuteIO = {
