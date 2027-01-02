@@ -8,6 +8,10 @@ Deno.test("mcp: get_rates reports utilization", async () => {
     const data = await call_tool(client, "get_rates", { pool: "P000" });
     assertEquals(data.pools[0].tokens[0].used_supply.value, "1000.0");
     assertEquals(data.pools[0].tokens[0].utilization.value, "0.5");
+    assertEquals(
+      data.pools[0].tokens[0].rate.supply,
+      "0.024999999999999999",
+    );
     assert(typeof data.pools[0].tokens[1].rate.borrow === "string");
   });
 });

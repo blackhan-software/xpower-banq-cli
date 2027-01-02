@@ -1,4 +1,4 @@
-import { assert, assertEquals } from "@std/assert";
+import { assertEquals } from "@std/assert";
 
 import {
   addr,
@@ -179,8 +179,8 @@ Deno.test("read market: model, rates and caps", async () => {
     await position_contract(provider, RUN, addr(S_POS_A)).totalSupply(),
     1_000n * WAD,
   );
-  assert(market.supply_rate.length > 0);
-  assert(market.borrow_rate.length > 0);
+  assertEquals(market.supply_rate, "0.024999999999999999");
+  assertEquals(market.borrow_rate, "0.06111111111111111");
 });
 
 Deno.test("read oracle: quote, sample and limit", async () => {

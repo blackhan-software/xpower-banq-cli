@@ -1,5 +1,12 @@
 import { assertEquals } from "@std/assert";
-import { format, rate_by, type RateInfo, retype } from "./rates.ts";
+import {
+  borrow_rate_by,
+  format,
+  rate_by,
+  type RateInfo,
+  retype,
+  supply_rate_by,
+} from "./rates.ts";
 
 const UNIT = 10n ** 18n;
 
@@ -90,4 +97,38 @@ Deno.test("rates rate_by: cap boundary returns rₖ + base", () => {
   const rate_optimal = UNIT / 10n; // 10%
   // rₖ(100%) = 100%; rₖ + base = 200% == cap, not exceeding -> returned uncapped
   assertEquals(rate_by(util, base, util_optimal, rate_optimal), 2n * UNIT);
+});
+/**
+ * @group supply_rate_by
+ */
+Deno.test("rates supply_rate_by: applies spread and utilization", () => {
+  const info: RateInfo = {
+    base: 0n,
+    rate: UNIT / 10n, // 10%
+    spread: UNIT / 10n, // 10%
+    util: (UNIT * 9n) / 10n, // 90% optimal
+  };
+  const util = { meanValue: UNIT / 2n, timestamp: 0n }; // 50%
+  // rₖ = 50%·10%/90% = 5.5̄%; supply = rₖ·(1−10%)·50%
+  assertEquals(supply_rate_by(util, info).toFixed(), "0.024999999999999999");
+});
+Deno.test("rates supply_rate_by: zero utilization returns zero", () => {
+  const info: RateInfo = {
+    base: UNIT / 10n,
+    rate: UNIT / 10n,
+    spread: UNIT / 10n,
+    util: UNIT / 2n,
+  };
+  const util = { meanValue: 0n, timestamp: 0n };
+  assertEquals(supply_rate_by(util, info).toFixed(), "0");
+});
+Deno.test("rates borrow_rate_by: unaffected by utilization multiplier", () => {
+  const info: RateInfo = {
+    base: 0n,
+    rate: UNIT / 10n,
+    spread: UNIT / 10n,
+    util: (UNIT * 9n) / 10n,
+  };
+  const util = { meanValue: UNIT / 2n, timestamp: 0n };
+  assertEquals(borrow_rate_by(util, info).toFixed(), "0.06111111111111111");
 });

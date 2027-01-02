@@ -20,7 +20,8 @@ export function supply_rate_by(
     info.rate,
   );
   const less = UNIT_BIG - info.spread;
-  const sura = (rate * less) / UNIT_BIG;
+  const adjusted = (rate * less) / UNIT_BIG;
+  const sura = (adjusted * util.meanValue) / UNIT_BIG;
   return as_decimal(sura);
 }
 export function borrow_rate_by(
