@@ -898,10 +898,19 @@ export class EventSource {
     contract: EventContractManifest,
   ): string | null {
     if (event.token_address !== null) return event.token_address;
+    return this.market_token_of_contract(contract);
+  }
+
+  market_token_of_contract(
+    contract: EventContractManifest,
+  ): string | null {
     if (contract.family === "position") {
       return contract.market_token ?? null;
     }
-    if (contract.family === "vault" || contract.family === "wrapper") {
+    if (contract.family === "wrapper") {
+      return contract.market_token ?? contract.asset ?? null;
+    }
+    if (contract.family === "vault") {
       return contract.asset ?? contract.market_token ?? null;
     }
     return null;

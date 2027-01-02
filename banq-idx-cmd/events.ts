@@ -283,9 +283,7 @@ export async function events(
   }
   const relevant = token === null ? contracts : contracts.filter((contract) => {
     if (contract.family === "pool") return true;
-    const market = contract.family === "position"
-      ? contract.market_token
-      : contract.asset;
+    const market = source.market_token_of_contract(contract);
     return market?.toLowerCase() === token.toLowerCase();
   });
   const { groups, by_address } = make_groups(source, relevant, {

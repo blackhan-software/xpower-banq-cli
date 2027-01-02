@@ -10,8 +10,10 @@ import {
   POOL,
   RUN,
   TOKEN_A,
+  TOKEN_B,
   USER,
   WAD,
+  WRAPPER_A,
 } from "../test/mcp/fixture.ts";
 import { event_log, EventTestProvider } from "../test/mcp/event-provider.ts";
 import { parse } from "./args.ts";
@@ -276,6 +278,99 @@ Deno.test("idx events: rejects invalid type, user, token and limit", async () =>
       ArgumentError,
       "invalid limit",
     );
+  } finally {
+    ctx.destroy();
+    Deno.removeSync(ctx.cache_root, { recursive: true });
+  }
+});
+
+const WRAPPER_IFACE = new ethers.Interface([
+  "event Deposit(address indexed sender, address indexed owner, uint256 assets, uint256 shares)",
+  "event Withdraw(address indexed sender, address indexed receiver, address indexed owner, uint256 assets, uint256 shares)",
+  "event Transfer(address indexed from, address indexed to, uint256 value)",
+]);
+
+Deno.test("idx events: wrapper token filter uses market token, amounts use asset", async () => {
+  const provider = new EventTestProvider();
+  provider.logs = [
+    event_log({
+      address: addr(WRAPPER_A),
+      interface: WRAPPER_IFACE,
+      event: "Deposit",
+      args: [addr(USER), addr(USER), 5n * WAD, 7n * WAD],
+      block: 100,
+      block_hash: provider.block_hash(100),
+    }),
+    event_log({
+      address: addr(WRAPPER_A),
+      interface: WRAPPER_IFACE,
+      event: "Withdraw",
+      args: [addr(USER), addr(USER), addr(USER), 3n * WAD, 4n * WAD],
+      block: 110,
+      block_hash: provider.block_hash(110),
+    }),
+    event_log({
+      address: addr(WRAPPER_A),
+      interface: WRAPPER_IFACE,
+      event: "Transfer",
+      args: [addr(USER), addr(TOKEN_A), 2n * WAD],
+      block: 120,
+      block_hash: provider.block_hash(120),
+    }),
+  ];
+  const wrapper_manifest = {
+    address: addr(WRAPPER_A),
+    run: RUN,
+    family: "wrapper" as const,
+    market_token: addr(TOKEN_A),
+    asset: addr(TOKEN_B),
+  };
+  const ctx = idx_context({
+    network: "testnet",
+    run: RUN,
+    config: {
+      ...config(),
+      events: { contracts: [wrapper_manifest] },
+    },
+    provider,
+    cache_root: Deno.makeTempDirSync(),
+    registry: () => Promise.resolve(fixture_registry()),
+  });
+  try {
+    const result = await events(
+      ctx,
+      parse([
+        "events",
+        "--type",
+        "wrapper.deposit,wrapper.withdraw,wrapper.transfer",
+        "--token",
+        "APOW",
+        "--from-block",
+        "0",
+        "--to-block",
+        "200",
+        "--order",
+        "asc",
+      ]),
+    );
+    const data = result.data as {
+      events: {
+        type: string;
+        token: { symbol: string };
+        amounts: Record<string, { token: { symbol: string } }>;
+      }[];
+    };
+    assertEquals(data.events.map((event) => event.type), [
+      "wrapper.deposit",
+      "wrapper.withdraw",
+      "wrapper.transfer",
+    ]);
+    for (const event of data.events) {
+      assertEquals(event.token.symbol, "APOW");
+    }
+    assertEquals(data.events[0].amounts.assets.token.symbol, "XPOW");
+    assertEquals(data.events[0].amounts.shares.token.symbol, "wsAPOW:XPOW");
+    assertEquals(data.events[1].amounts.assets.token.symbol, "XPOW");
   } finally {
     ctx.destroy();
     Deno.removeSync(ctx.cache_root, { recursive: true });

@@ -320,9 +320,7 @@ async function resolve_event_groups(
     ? contracts
     : contracts.filter((contract) => {
       if (contract.family === "pool") return true;
-      const market = contract.family === "position"
-        ? contract.market_token
-        : contract.asset;
+      const market = ctx.events.market_token_of_contract(contract);
       return market?.toLowerCase() === query.token!.toLowerCase();
     });
   const { groups, by_address } = make_groups(ctx, relevant, query);

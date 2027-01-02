@@ -13,13 +13,20 @@ import {
   addr,
   POOL,
   TOKEN_A,
+  TOKEN_B,
   USER,
   VAULT_A,
   WAD,
+  WRAPPER_A,
 } from "../test/mcp/fixture.ts";
 
 const IFACE = new ethers.Interface(pool_abi("v11c"));
 const VAULT_IFACE = new ethers.Interface(vault_abi("v11c"));
+const WRAPPER_IFACE = new ethers.Interface([
+  "event Deposit(address indexed sender, address indexed owner, uint256 assets, uint256 shares)",
+  "event Withdraw(address indexed sender, address indexed receiver, address indexed owner, uint256 assets, uint256 shares)",
+  "event Transfer(address indexed from, address indexed to, uint256 value)",
+]);
 
 function supply(provider: EventTestProvider, block: number, index = 0) {
   return event_log({
@@ -462,6 +469,69 @@ Deno.test("mcp get_events: vault amounts use asset and share decimals", async ()
     },
     undefined,
     { provider },
+  );
+});
+
+Deno.test("mcp get_events: wrapper token filter uses market token, amounts use asset", async () => {
+  const provider = new EventTestProvider();
+  provider.logs = [
+    event_log({
+      address: addr(WRAPPER_A),
+      interface: WRAPPER_IFACE,
+      event: "Deposit",
+      args: [addr(USER), addr(USER), 5n * WAD, 7n * WAD],
+      block: 100,
+      block_hash: provider.block_hash(100),
+    }),
+    event_log({
+      address: addr(WRAPPER_A),
+      interface: WRAPPER_IFACE,
+      event: "Withdraw",
+      args: [addr(USER), addr(USER), addr(USER), 3n * WAD, 4n * WAD],
+      block: 110,
+      block_hash: provider.block_hash(110),
+    }),
+    event_log({
+      address: addr(WRAPPER_A),
+      interface: WRAPPER_IFACE,
+      event: "Transfer",
+      args: [addr(USER), addr(TOKEN_A), 2n * WAD],
+      block: 120,
+      block_hash: provider.block_hash(120),
+    }),
+  ];
+  await with_client(
+    async (client) => {
+      const data = await call_tool(client, "get_events", {
+        types: ["wrapper.deposit", "wrapper.withdraw", "wrapper.transfer"],
+        token: "APOW",
+        from_block: 0,
+        to_block: 200,
+        order: "asc",
+      });
+      assertEquals(data.events.map((e: any) => e.type), [
+        "wrapper.deposit",
+        "wrapper.withdraw",
+        "wrapper.transfer",
+      ]);
+      for (const event of data.events) {
+        assertEquals(event.token.symbol, "APOW");
+      }
+      assertEquals(data.events[0].amounts.assets.token.symbol, "XPOW");
+      assertEquals(data.events[0].amounts.shares.token.symbol, "wsAPOW:XPOW");
+      assertEquals(data.events[1].amounts.assets.token.symbol, "XPOW");
+    },
+    undefined,
+    {
+      provider,
+      event_contracts: [{
+        address: addr(WRAPPER_A),
+        run: "v12a",
+        family: "wrapper",
+        market_token: addr(TOKEN_A),
+        asset: addr(TOKEN_B),
+      }],
+    },
   );
 });
 
