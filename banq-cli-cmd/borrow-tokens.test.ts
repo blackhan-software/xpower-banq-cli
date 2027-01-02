@@ -96,3 +96,15 @@ Deno.test("banq -p P999 [borrow, 1.0, APOW]", OPTS, () => {
     "invalid pool: P999",
   );
 });
+
+Deno.test(
+  "banq -p P000 [borrow, exact decimal string, APOW]",
+  OPTS,
+  async () => {
+    const amount = "9007199254740993.123456789012345678";
+    const args = { pool: "P000", rest: ["borrow", amount, "APOW"] };
+    const call = ["borrow", [amount, "APOW"], [false]];
+    const next = await cli_next(args as BanqArgs);
+    assertEquals(next.value, call);
+  },
+);

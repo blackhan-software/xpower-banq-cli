@@ -14,7 +14,7 @@ import { wallet } from "../../wallet/index.ts";
 export async function prepare_token_command(
   args: BanqArgs,
   token_arg: { address: bigint; symbol: string },
-  amount: number,
+  amount: number | string,
   pool: bigint,
 ) {
   const { contract_run: run } = opt_contract_run(args);
@@ -22,7 +22,8 @@ export async function prepare_token_command(
   const reg = await discover(require_provider(signer), run);
   const { address: token, symbol } = resolve_arg_token(token_arg, reg);
   const TOKEN = token_contract(signer, x(token));
-  const value = parseUnits(`${amount}`, await TOKEN.decimals());
+  const amount_text = typeof amount === "string" ? amount : `${amount}`;
+  const value = parseUnits(amount_text, await TOKEN.decimals());
   const POOL = pool_contract(signer, run, x(pool));
   return { signer, account, token, symbol, value, TOKEN, POOL };
 }

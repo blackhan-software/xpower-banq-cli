@@ -2,6 +2,7 @@ import { assertEquals, assertRejects } from "@std/assert";
 import { ArgumentError } from "../arg/types.ts";
 import type { BanqArgs } from "../banq-cli/cli-args.ts";
 import { cli_next } from "../banq-cli/cli-router.ts";
+import { parse } from "../banq-cli/cli-args.ts";
 
 const OPTS = {
   permissions: { env: true },
@@ -96,3 +97,26 @@ Deno.test("banq -p P999 [supply, 1.0, APOW]", OPTS, () => {
     "invalid pool: P999",
   );
 });
+
+Deno.test(
+  "banq -p P000 [supply, exact decimal string, APOW]",
+  OPTS,
+  async () => {
+    const amount = "9007199254740993.123456789012345678";
+    const args = { pool: "P000", rest: ["supply", amount, "APOW"] };
+    const call = ["supply", [amount, "APOW"], [false]];
+    const next = await cli_next(args as BanqArgs);
+    assertEquals(next.value, call);
+  },
+);
+
+Deno.test(
+  "banq parsed [supply, exact decimal, APOW] dry-run",
+  OPTS,
+  async () => {
+    const amount = "9007199254740993.123456789012345678";
+    const args = parse(["-p", "P000", "supply", amount, "APOW"]);
+    const next = await cli_next(args);
+    assertEquals(next.value, ["supply", [amount, "APOW"], [false]]);
+  },
+);

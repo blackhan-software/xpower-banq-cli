@@ -24,6 +24,23 @@ export function hex2bigint(
   });
 }
 /**
+ * Normalize positional argument text while preserving precision-sensitive
+ * decimals: hex literals become bigints, safe decimal integer strings become
+ * numbers, and fractional or unsafe integer strings stay exact strings.
+ */
+export function normalize_rest(args: string[]): (string | number | bigint)[] {
+  return args.map((a) => {
+    if (/^0x[0-9a-f]+n$/i.test(a)) {
+      return BigInt(a.slice(0, -1));
+    }
+    if (/^-?\d+$/.test(a)) {
+      const n = Number(a);
+      if (Number.isSafeInteger(n)) return n;
+    }
+    return a;
+  });
+}
+/**
  * Convert bigint to hex-literal (with a leading `0x`).
  */
 export function bigint2hex(

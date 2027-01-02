@@ -1,4 +1,5 @@
 import { assertEquals, assertRejects } from "@std/assert";
+import { ArgumentError } from "../arg/types.ts";
 import { cli_next } from "../banq-cli/cli-router.ts";
 import type { BanqArgs } from "../banq-cli/cli-args.ts";
 
@@ -184,5 +185,60 @@ Deno.test(
     assertEquals(next.value, ["cap-limit", ["APOW", "borrow", "cap", 0n], [
       false,
     ]]);
+  },
+);
+
+Deno.test(
+  "cap-limit preserves exact large integer string",
+  { permissions: { env: true } },
+  async () => {
+    const value = "9007199254740993";
+    const args = {
+      pool: "P000",
+      mode: "supply",
+      rest: ["cap-limit", "APOW", value],
+    };
+    const next = await cli_next(args as BanqArgs);
+    assertEquals(next.value, [
+      "cap-limit",
+      ["APOW", "supply", "cap", 9007199254740993n],
+      [false],
+    ]);
+  },
+);
+
+Deno.test(
+  "cap-limit clamps large values to U112_MAX",
+  { permissions: { env: true } },
+  async () => {
+    const args = {
+      pool: "P000",
+      mode: "borrow",
+      rest: ["cap-limit", "APOW", "100000000000000000000000000000000000000"],
+    };
+    const next = await cli_next(args as BanqArgs);
+    assertEquals(next.value, [
+      "cap-limit",
+      ["APOW", "borrow", "cap", 2n ** 112n - 1n],
+      [false],
+    ]);
+  },
+);
+
+Deno.test(
+  "cap-limit rejects decimal and invalid values",
+  { permissions: { env: true } },
+  async () => {
+    for (const value of ["1.5", "abc"]) {
+      await assertRejects(
+        () =>
+          cli_next({
+            pool: "P000",
+            mode: "supply",
+            rest: ["cap-limit", "APOW", value],
+          } as BanqArgs),
+        ArgumentError,
+      );
+    }
   },
 );

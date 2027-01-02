@@ -8,7 +8,7 @@ import { opt_pool } from "../arg/opt-pool.ts";
 import { opt_retry } from "../arg/opt-retry.ts";
 import { opt_timeout } from "../arg/opt-timeout.ts";
 
-import type { Mode } from "../arg/types.ts";
+import { type Argument, ArgumentError, type Mode } from "../arg/types.ts";
 import type { BanqArgs } from "../banq-cli/cli-args.ts";
 import { addressOf as x } from "../function/address.ts";
 import { require_provider } from "../function/provider.ts";
@@ -46,8 +46,7 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
   const { mode } = opt_mode(args);
   const token_arg = arg_token(args, args.rest);
   const value_raw = args.rest.shift();
-  const value_bin = value_raw !== undefined ? BigInt(value_raw) : 0n;
-  const value = bimin(value_bin, U112_MAX);
+  const value = cap_limit_value(value_raw);
   if (!args.broadcast) {
     return [[token_arg.symbol, mode, op, value], [DRY_RUN]];
   }
@@ -80,6 +79,21 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
       [symbol, mode, op, value],
       opt_timeout(args),
     ));
+}
+function cap_limit_value(value_raw: Argument | undefined): bigint {
+  if (value_raw === undefined) return 0n;
+  if (
+    typeof value_raw !== "string" && typeof value_raw !== "number" &&
+    typeof value_raw !== "bigint"
+  ) {
+    throw new ArgumentError(`invalid value: ${value_raw}`);
+  }
+  try {
+    const value_bin = BigInt(value_raw);
+    return bimin(value_bin, U112_MAX);
+  } catch {
+    throw new ArgumentError(`invalid value: ${value_raw}`);
+  }
 }
 function method(mode: Mode, op: Op) {
   const key = mode === "supply" ? "Supply" : "Borrow";

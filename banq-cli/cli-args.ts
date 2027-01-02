@@ -1,4 +1,4 @@
-import { hex2bigint, suffix_n, underscore } from "../arg/parser.ts";
+import { normalize_rest, suffix_n, underscore } from "../arg/parser.ts";
 import { ArgumentError, type Mode, type RunVersion } from "../arg/types.ts";
 import type { Spinner } from "../etc/cli-spinner.ts";
 import { parseArgs } from "../function/parse-args.ts";
@@ -155,6 +155,7 @@ const CLI_OPTION_NAMES = new Set<string>([
 export function parse(strings: string[]) {
   const { _, ...argv } = parseArgs(suffix_n(strings), {
     ...CLI_OPTIONS,
+    string: [...CLI_OPTIONS.string, "_"],
     unknown: (arg, key) => {
       if (key !== undefined) {
         const name = key.replace(/-/g, "_");
@@ -174,7 +175,7 @@ export function parse(strings: string[]) {
     }
   }
   return Object.assign(underscore(argv, CLI_OPTIONS.alias), {
-    rest: hex2bigint(_),
+    rest: normalize_rest(_ as string[]),
   });
 }
 export type BanqArgs = ReturnType<typeof parse>;

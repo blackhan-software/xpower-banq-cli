@@ -16,3 +16,17 @@ Deno.test("probeAmount: explicit human amount", () => {
 Deno.test("probeAmount: explicit zero", () => {
   assertEquals(probeAmount(18, 0), 0n);
 });
+
+Deno.test("probeAmount: exact string amount beyond 2^53", () => {
+  assertEquals(probeAmount(0, "9007199254740993"), 9007199254740993n);
+  assertEquals(
+    probeAmount(6, "9007199254740993.123456"),
+    9007199254740993123456n,
+  );
+});
+Deno.test("probeAmount: exact decimal string", () => {
+  assertEquals(
+    probeAmount(18, "0.000000000000000001"),
+    1n,
+  );
+});

@@ -6,11 +6,12 @@ import { parseUnits } from "ethers";
  */
 export function probeAmount(
   decimals: number | bigint,
-  amount?: number,
+  amount?: number | string,
 ): bigint {
   const dec = Number(decimals);
   if (amount === undefined) {
     return 10n ** BigInt(dec);
   }
-  return parseUnits(`${amount}`, dec);
+  const amount_text = typeof amount === "string" ? amount : `${amount}`;
+  return parseUnits(amount_text, dec);
 }

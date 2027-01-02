@@ -25,3 +25,18 @@ Deno.test("arg_amount shifts rest", () => {
   assertEquals(arg_amount(rest), 2.0);
   assertEquals(rest, ["extra"]);
 });
+
+Deno.test("arg_amount preserves exact decimal string", () => {
+  const amount = "1.123456789012345678";
+  assertEquals(arg_amount([amount]), amount);
+});
+Deno.test("arg_amount preserves huge integer string", () => {
+  const amount = "9007199254740993";
+  assertEquals(arg_amount([amount]), amount);
+});
+Deno.test("arg_amount ['-1.0'] throws", () => {
+  assertThrows(() => arg_amount(["-1.0"]), ArgumentError);
+});
+Deno.test("arg_amount ['1.2.3'] throws", () => {
+  assertThrows(() => arg_amount(["1.2.3"]), ArgumentError);
+});

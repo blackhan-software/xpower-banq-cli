@@ -114,6 +114,17 @@ Deno.test("parse [space-separated hex option values are preserved]", () => {
   assertEquals(parse(["100"]).rest, [100]);
 });
 
+Deno.test("parse [positionals preserve precision-sensitive text]", () => {
+  const decimal = "1.123456789012345678";
+  const huge = "9007199254740993";
+  const max_safe = "9007199254740991";
+  const addr = "0x" + "ab".repeat(20);
+  assertEquals(
+    parse(["supply", decimal, huge, max_safe, "100", addr]).rest,
+    ["supply", decimal, huge, Number(max_safe), 100, BigInt(addr)],
+  );
+});
+
 Deno.test("parse [hex pool and address options are preserved]", () => {
   const addr = "0x" + "ab".repeat(20);
   assertEquals(parse(["--pool", addr]).pool, addr);
