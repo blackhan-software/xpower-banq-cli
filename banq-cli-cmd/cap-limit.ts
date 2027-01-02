@@ -60,7 +60,7 @@ export async function command(args: BanqArgs): Promise<CommandResult> {
   // relative: dispatch to Caps (incl. pool address)
   //
   if (op === "inc" || op === "dec") {
-    const { address: caps } = opt_caps(pool_name);
+    const { address: caps } = opt_caps(pool_name, args);
     const CAPS = caps_contract(signer, run, x(caps));
     return retry_tx(args, retry_options, (gas_options) =>
       call(
