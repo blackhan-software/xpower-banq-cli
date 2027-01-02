@@ -207,6 +207,97 @@ Deno.test("idx roles: resolves ACMA from pool authority", async () => {
   }
 });
 
+Deno.test("idx roles: rejects invalid requested ranges", async () => {
+  const root = Deno.makeTempDirSync();
+  try {
+    const ctx = idx_context({
+      network: "testnet",
+      run: RUN,
+      config: CONFIG,
+      provider: acma_provider(),
+      cache_root: root,
+    });
+    const base = parse([
+      "roles",
+      "--acma",
+      addr(ACMA),
+      "--from-block",
+      "40",
+      "--to-block",
+      "100",
+    ]);
+    await assertRejects(
+      () => roles(ctx, { ...base, from_block: 101, to_block: 100 }),
+      ArgumentError,
+      "from-block",
+    );
+    await assertRejects(
+      () => roles(ctx, { ...base, max_blocks: 0 }),
+      ArgumentError,
+      "max-blocks",
+    );
+    await assertRejects(
+      () => roles(ctx, { ...base, to_block: -1 }),
+      ArgumentError,
+      "to-block",
+    );
+    assertEquals(list_acma_cache(root).length, 0);
+  } finally {
+    Deno.removeSync(root, { recursive: true });
+  }
+});
+
+Deno.test("idx roles: corrupt cache is ignored and rebuilt", async () => {
+  const root = Deno.makeTempDirSync();
+  try {
+    const acma = addr(ACMA);
+    Deno.writeTextFileSync(
+      `${root}/43113-${acma}.json`,
+      JSON.stringify({
+        chainId: 43113,
+        acma,
+        fromBlock: 100,
+        toBlock: 40,
+        events: [{ block: 50, logIndex: 0, txHash: "0xaa", kind: "bogus" }],
+      }),
+    );
+    const provider = acma_provider();
+    const ctx = idx_context({
+      network: "testnet",
+      run: RUN,
+      config: CONFIG,
+      provider,
+      cache_root: root,
+      registry: () => Promise.reject(new Error("registry not needed")),
+    });
+    const result = await roles(
+      ctx,
+      parse([
+        "roles",
+        "--acma",
+        acma,
+        "--from-block",
+        "40",
+        "--to-block",
+        "100",
+      ]),
+    );
+    const data = result.data as {
+      events_count: number;
+      cache_after: { from_block: number; to_block: number; events: number };
+    };
+    assertEquals(data.events_count, 1);
+    assertEquals(data.cache_after.from_block, 40);
+    assertEquals(data.cache_after.to_block, 100);
+    assertEquals(data.cache_after.events, 1);
+    const files = list_acma_cache(root, 43113);
+    assertEquals(files.length, 1);
+    assertEquals(files[0].valid, true);
+  } finally {
+    Deno.removeSync(root, { recursive: true });
+  }
+});
+
 Deno.test("idx roles: rejects unknown pool and invalid acma", async () => {
   const root = Deno.makeTempDirSync();
   try {

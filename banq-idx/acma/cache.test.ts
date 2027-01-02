@@ -1,4 +1,4 @@
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertRejects } from "@std/assert";
 import { ethers } from "ethers";
 
 import { acma_abi } from "../../contract/abi/abis.ts";
@@ -51,6 +51,7 @@ class TestProvider {
   logs: ethers.Log[] = [];
   height = 200;
   deploy = 5;
+  fail_logs = false;
 
   getBlockNumber(): Promise<number> {
     return Promise.resolve(this.height);
@@ -64,6 +65,7 @@ class TestProvider {
   }
 
   getLogs(filter?: ethers.Filter): Promise<ethers.Log[]> {
+    if (this.fail_logs) return Promise.reject(new Error("logs failed"));
     const from = Number(filter?.fromBlock ?? 0);
     const to = Number(filter?.toBlock ?? this.height);
     this.ranges.push([from, to]);
@@ -209,7 +211,7 @@ Deno.test("acma cache: long event-free scans checkpoint periodically", async () 
   assertEquals(saved.saves.at(-1)!.events, []);
 });
 
-Deno.test("acma cache: earlier start rescans and overwrites from requested block", async () => {
+Deno.test("acma cache: earlier start scans prefix and preserves newer cache", async () => {
   const p = new TestProvider();
   p.logs = [acma_log(10), acma_log(80)];
   const saved = store(cache_data(50, 100, [80]));
@@ -224,12 +226,215 @@ Deno.test("acma cache: earlier start rescans and overwrites from requested block
     no_cache: false,
     store: saved.value,
   });
-  assertEquals(p.ranges, [[10, 100]]);
+  assertEquals(p.ranges, [[10, 49]]);
   assertEquals(events.map((e) => e.block), [10, 80]);
   const last = saved.saves.at(-1)!;
   assertEquals(last.from, 10);
   assertEquals(last.to, 100);
   assertEquals(last.events.map((e) => e.block), [10, 80]);
+});
+
+Deno.test("acma cache: earlier start with to < cache.to preserves newer coverage", async () => {
+  const p = new TestProvider();
+  p.logs = [acma_log(20)];
+  const saved = store(cache_data(50, 100, [80, 90]));
+  const events = await scan_acma_cached({
+    provider: provider(p),
+    chain_id: CHAIN_ID,
+    run: "v11c",
+    acma_address: ACMA_ADDRESS,
+    to_block: 80,
+    from_block: 10,
+    max_blocks: 100,
+    no_cache: false,
+    store: saved.value,
+  });
+  assertEquals(p.ranges, [[10, 49]]);
+  assertEquals(events.map((e) => e.block), [20, 80]);
+  const last = saved.saves.at(-1)!;
+  assertEquals(last.from, 10);
+  assertEquals(last.to, 100);
+  assertEquals(last.events.map((e) => e.block), [20, 80, 90]);
+});
+
+Deno.test("acma cache: deduplicates and sorts cached events deterministically", async () => {
+  const p = new TestProvider();
+  const cache = cache_data(0, 100, [80, 50, 80]);
+  cache.events[2] = { ...cache.events[0] };
+  const saved = store(cache);
+  const events = await scan_acma_cached({
+    provider: provider(p),
+    chain_id: CHAIN_ID,
+    run: "v11c",
+    acma_address: ACMA_ADDRESS,
+    to_block: 100,
+    from_block: 0,
+    no_cache: false,
+    store: saved.value,
+  });
+  assertEquals(p.ranges, []);
+  assertEquals(events.map((e) => e.block), [50, 80]);
+  assertEquals(saved.saves, []);
+});
+
+Deno.test("acma cache: rejects reversed requested range and non-positive max_blocks", async () => {
+  const p = new TestProvider();
+  const saved = store(null);
+  await assertRejects(
+    () =>
+      scan_acma_cached({
+        provider: provider(p),
+        chain_id: CHAIN_ID,
+        run: "v11c",
+        acma_address: ACMA_ADDRESS,
+        to_block: 50,
+        from_block: 100,
+        no_cache: false,
+        store: saved.value,
+      }),
+    RangeError,
+    "from-block",
+  );
+  await assertRejects(
+    () =>
+      scan_acma_cached({
+        provider: provider(p),
+        chain_id: CHAIN_ID,
+        run: "v11c",
+        acma_address: ACMA_ADDRESS,
+        to_block: 50,
+        max_blocks: 0,
+        no_cache: false,
+        store: saved.value,
+      }),
+    RangeError,
+    "max-blocks",
+  );
+  await assertRejects(
+    () =>
+      scan_acma_cached({
+        provider: provider(p),
+        chain_id: CHAIN_ID,
+        run: "v11c",
+        acma_address: ACMA_ADDRESS,
+        to_block: -1,
+        no_cache: false,
+        store: saved.value,
+      }),
+    RangeError,
+    "to-block",
+  );
+  assertEquals(saved.saves, []);
+});
+
+Deno.test("acma cache: corrupt cache is ignored and rebuilt", async () => {
+  const p = new TestProvider();
+  p.logs = [acma_log(20)];
+  const corrupt = cache_data(100, 50, [80]);
+  const saved = store(corrupt);
+  const events = await scan_acma_cached({
+    provider: provider(p),
+    chain_id: CHAIN_ID,
+    run: "v11c",
+    acma_address: ACMA_ADDRESS,
+    to_block: 100,
+    max_blocks: 50,
+    no_cache: false,
+    store: saved.value,
+  });
+  assertEquals(p.ranges, [[5, 54], [55, 100]]);
+  assertEquals(events.map((e) => e.block), [20]);
+  const last = saved.saves.at(-1)!;
+  assertEquals(last.from, 5);
+  assertEquals(last.to, 100);
+});
+
+Deno.test("acma cache: corrupt event shape is ignored and rebuilt", async () => {
+  const p = new TestProvider();
+  p.logs = [acma_log(20)];
+  const corrupt = cache_data(0, 100, [50]);
+  (corrupt.events[0] as unknown as Record<string, unknown>).kind = "bogus";
+  const saved = store(corrupt);
+  const events = await scan_acma_cached({
+    provider: provider(p),
+    chain_id: CHAIN_ID,
+    run: "v11c",
+    acma_address: ACMA_ADDRESS,
+    to_block: 100,
+    max_blocks: 100,
+    no_cache: false,
+    store: saved.value,
+  });
+  assertEquals(events.map((e) => e.block), [20]);
+  const last = saved.saves.at(-1)!;
+  assertEquals(last.from, 5);
+  assertEquals(last.to, 100);
+});
+
+Deno.test("acma cache: prefix failure preserves existing cache", async () => {
+  const p = new TestProvider();
+  p.fail_logs = true;
+  const saved = store(cache_data(50, 100, [80]));
+  await assertRejects(
+    () =>
+      scan_acma_cached({
+        provider: provider(p),
+        chain_id: CHAIN_ID,
+        run: "v11c",
+        acma_address: ACMA_ADDRESS,
+        to_block: 100,
+        from_block: 10,
+        max_blocks: 100,
+        no_cache: false,
+        store: saved.value,
+      }),
+    Error,
+    "logs failed",
+  );
+  assertEquals(saved.saves, []);
+});
+
+Deno.test("acma cache: suffix checkpoints maintain from <= to", async () => {
+  const p = new TestProvider();
+  p.height = 250_000;
+  const saved = store(cache_data(50, 100, [80]));
+  const events = await scan_acma_cached({
+    provider: provider(p),
+    chain_id: CHAIN_ID,
+    run: "v11c",
+    acma_address: ACMA_ADDRESS,
+    to_block: 250_000,
+    max_blocks: 100_000,
+    no_cache: false,
+    store: saved.value,
+  });
+  assertEquals(events.map((e) => e.block), [80]);
+  assertEquals(saved.saves.length > 0, true);
+  for (const save of saved.saves) {
+    assertEquals(save.from, 50);
+    assertEquals(save.from <= save.to, true);
+    assertEquals(save.events.map((e) => e.block), [80]);
+  }
+  assertEquals(saved.saves.at(-1)!.to, 250_000);
+});
+
+Deno.test("acma cache: deploy block after requested end returns empty and does not save", async () => {
+  const p = new TestProvider();
+  p.deploy = 120;
+  const saved = store(null);
+  const events = await scan_acma_cached({
+    provider: provider(p),
+    chain_id: CHAIN_ID,
+    run: "v11c",
+    acma_address: ACMA_ADDRESS,
+    to_block: 100,
+    max_blocks: 50,
+    no_cache: false,
+    store: saved.value,
+  });
+  assertEquals(p.ranges, []);
+  assertEquals(events, []);
+  assertEquals(saved.saves, []);
 });
 
 Deno.test("acma cache: missing cache scans from deploy and saves progressively", async () => {

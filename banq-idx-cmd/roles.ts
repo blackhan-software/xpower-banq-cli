@@ -113,6 +113,35 @@ function render_roles(data: IdxRolesData): string {
   return lines.join("\n");
 }
 
+function validate_range(
+  args: IdxArgs,
+  to_block: number,
+): void {
+  for (
+    const [name, value] of [
+      ["to-block", to_block],
+      ["from-block", args.from_block],
+    ] as const
+  ) {
+    if (
+      value !== undefined &&
+      (typeof value !== "number" || !Number.isInteger(value) || value < 0)
+    ) {
+      throw new ArgumentError(`invalid ${name}: ${value}`);
+    }
+  }
+  if (args.from_block !== undefined && args.from_block > to_block) {
+    throw new ArgumentError("from-block must not be after to-block");
+  }
+  if (
+    args.max_blocks !== undefined &&
+    (typeof args.max_blocks !== "number" ||
+      !Number.isInteger(args.max_blocks) || args.max_blocks <= 0)
+  ) {
+    throw new ArgumentError(`invalid max-blocks: ${args.max_blocks}`);
+  }
+}
+
 export async function roles(
   ctx: IdxContext,
   args: IdxArgs,
@@ -120,6 +149,7 @@ export async function roles(
   const target = await resolve_acma(ctx, args);
   const to_block = args.to_block ??
     await ctx.call(() => ctx.provider.getBlockNumber());
+  validate_range(args, to_block);
   const store = {
     load: (chain_id: number, acma: string) =>
       load_cache(chain_id, acma, ctx.cache_root),

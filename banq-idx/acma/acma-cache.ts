@@ -1,4 +1,9 @@
-import type { AcmaCacheData, AcmaEvent, AcmaEventJson } from "./acma-types.ts";
+import type {
+  AcmaCacheData,
+  AcmaEvent,
+  AcmaEventJson,
+  AcmaEventKind,
+} from "./acma-types.ts";
 
 export type CacheEnv = {
   get(key: string): string | undefined;
@@ -32,7 +37,7 @@ function cache_path(
 }
 
 /**
- * Load cached events, or null if no cache exists.
+ * Load cached events, or null if no cache exists or the cache is invalid.
  */
 export function load_cache(
   chain_id: number,
@@ -42,7 +47,9 @@ export function load_cache(
   const path = cache_path(chain_id, acma_address, root);
   try {
     const text = Deno.readTextFileSync(path);
-    const data = JSON.parse(text) as AcmaCacheData;
+    const checked = validate_cache_data(JSON.parse(text));
+    const data = checked.data;
+    if (data === undefined) return null;
     if (data.chainId !== chain_id || data.acma !== acma_address) {
       return null;
     }
@@ -163,6 +170,51 @@ function valid_block(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0;
 }
 
+const EVENT_KINDS = new Set<AcmaEventKind>([
+  "granted",
+  "revoked",
+  "labeled",
+  "adm-set",
+  "grd-set",
+  "grant·dt",
+  "fn-role",
+  "tgt·dt",
+  "closed",
+  "op·sched",
+  "op·exec",
+  "op·cancel",
+]);
+
+function valid_event_json(value: unknown): boolean {
+  if (!is_record(value)) return false;
+  if (!valid_block(value.block)) return false;
+  if (
+    typeof value.logIndex !== "number" || !Number.isInteger(value.logIndex) ||
+    value.logIndex < 0
+  ) {
+    return false;
+  }
+  if (typeof value.txHash !== "string" || value.txHash.length === 0) {
+    return false;
+  }
+  if (
+    typeof value.kind !== "string" ||
+    !EVENT_KINDS.has(value.kind as AcmaEventKind)
+  ) {
+    return false;
+  }
+  for (const key of ["delay", "since", "nonce", "schedule"]) {
+    const field = value[key];
+    if (
+      field !== undefined &&
+      (typeof field !== "number" || !Number.isInteger(field))
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function validate_cache_data(
   value: unknown,
 ): { data?: AcmaCacheData; error?: string } {
@@ -185,6 +237,9 @@ function validate_cache_data(
   if (!Array.isArray(value.events)) {
     return { error: "cache events is not an array" };
   }
+  if (!value.events.every(valid_event_json)) {
+    return { error: "cache events are invalid: event shape is invalid" };
+  }
   try {
     events_from_cache(value as unknown as AcmaCacheData);
   } catch (e) {
@@ -195,6 +250,13 @@ function validate_cache_data(
     };
   }
   return { data: value as unknown as AcmaCacheData };
+}
+
+/** Validate raw cache data, returning null when the cache is invalid. */
+export function validate_acma_cache_data(
+  value: unknown,
+): AcmaCacheData | null {
+  return validate_cache_data(value).data ?? null;
 }
 
 /**

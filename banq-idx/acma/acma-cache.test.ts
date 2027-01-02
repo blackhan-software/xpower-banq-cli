@@ -174,6 +174,40 @@ Deno.test("acma-cache: list_acma_cache surfaces corrupt files", () => {
   }
 });
 
+Deno.test("acma-cache: load_cache rejects reversed range and invalid event shape", () => {
+  const dir = Deno.makeTempDirSync();
+  try {
+    const acma = "0x1111111111111111111111111111111111111111";
+    for (
+      const data of [
+        { chainId: 43113, acma, fromBlock: 20, toBlock: 10, events: [] },
+        {
+          chainId: 43113,
+          acma,
+          fromBlock: 10,
+          toBlock: 20,
+          events: [{ block: 15, logIndex: 0, txHash: "0x1", kind: "bad" }],
+        },
+        {
+          chainId: 43113,
+          acma,
+          fromBlock: 10,
+          toBlock: 20,
+          events: [{ block: 15, logIndex: 0, txHash: "0x1" }],
+        },
+      ]
+    ) {
+      Deno.writeTextFileSync(
+        `${dir}/43113-${acma}.json`,
+        JSON.stringify(data),
+      );
+      assertEquals(load_cache(43113, acma, dir), null);
+    }
+  } finally {
+    Deno.removeSync(dir, { recursive: true });
+  }
+});
+
 Deno.test("acma-cache: acma_cache_dir honors env precedence", () => {
   const env_of = (values: Record<string, string>) => ({
     get: (key: string) => values[key],
