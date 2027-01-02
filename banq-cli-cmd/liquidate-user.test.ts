@@ -1,7 +1,9 @@
 import { assertEquals, assertRejects } from "@std/assert";
+import { AbiCoder, id } from "ethers";
 import { ArgumentError } from "../arg/types.ts";
 import type { BanqArgs } from "../banq-cli/cli-args.ts";
 import { cli_next } from "../banq-cli/cli-router.ts";
+import { liquidate_calldata } from "./liquidate-user.ts";
 
 const OPTS = {
   permissions: { env: true },
@@ -45,4 +47,18 @@ Deno.test("banq -p P999 [liquidate, 0x1n]", OPTS, () => {
     ArgumentError,
     "invalid pool: P999",
   );
+});
+
+/**
+ * @group pow calldata layout
+ */
+Deno.test("liquidate: calldata includes trailing uint256 nonce slot", () => {
+  const user = "0x0000000000000000000000000000000000000001";
+  const partial_exp = 3;
+  const expected = id("liquidate(address,uint8)").slice(0, 10) +
+    AbiCoder.defaultAbiCoder().encode(
+      ["address", "uint8", "uint256"],
+      [user, partial_exp, 0n],
+    ).slice(2);
+  assertEquals(liquidate_calldata(user, partial_exp), expected);
 });
