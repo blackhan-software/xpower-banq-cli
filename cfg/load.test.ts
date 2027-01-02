@@ -1,7 +1,12 @@
 import { assertEquals, assertThrows } from "@std/assert";
 
 import { ArgumentError } from "../arg/types.ts";
-import { merge_config, validate_config, validate_overlay } from "./load.ts";
+import {
+  load_config,
+  merge_config,
+  validate_config,
+  validate_overlay,
+} from "./load.ts";
 
 const ADDRESS = "0x1000000000000000000000000000000000000001";
 
@@ -107,4 +112,50 @@ Deno.test("config: event budget settings validate and merge", () => {
     ArgumentError,
     "positive number",
   );
+});
+
+Deno.test("config: overlay without provider inherits base provider urls", () => {
+  const base = config();
+  const over = validate_overlay({ contract_run: "v11c" });
+  const merged = merge_config(base, over);
+  assertEquals(merged.provider.urls, ["https://example.invalid/rpc"]);
+});
+
+Deno.test("config: overlay with provider replaces base provider urls", () => {
+  const base = config();
+  const over = validate_overlay({
+    provider: { urls: ["https://local.invalid/rpc"] },
+  });
+  const merged = merge_config(base, over);
+  assertEquals(merged.provider.urls, ["https://local.invalid/rpc"]);
+});
+
+Deno.test("config: local overlay without provider retains base provider", () => {
+  const dir = Deno.makeTempDirSync();
+  try {
+    Deno.mkdirSync(`${dir}/yml`, { recursive: true });
+    Deno.writeTextFileSync(
+      `${dir}/yml/banq.testnet.yaml`,
+      [
+        "provider:",
+        '  urls: ["https://base.invalid/rpc"]',
+        "contracts:",
+        "  caps: {}",
+        "  pools: {}",
+        "",
+      ].join("\n"),
+    );
+    Deno.writeTextFileSync(
+      `${dir}/yml/banq.testnet.local.yaml`,
+      [
+        "contract_run: v11c",
+        "",
+      ].join("\n"),
+    );
+    const loaded = load_config("testnet", { base_dir: dir, local: true });
+    assertEquals(loaded.provider.urls, ["https://base.invalid/rpc"]);
+    assertEquals(loaded.contract_run, "v11c");
+  } finally {
+    Deno.removeSync(dir, { recursive: true });
+  }
 });

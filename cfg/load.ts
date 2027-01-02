@@ -34,8 +34,9 @@ export function validate_overlay(raw: unknown): Config {
 /**
  * Deep-merge a local overlay onto the base config.
  *
- * Semantics: mapping layers merge recursively; `provider.urls` and scalar
- * values are replaced (last layer wins).
+ * Semantics: mapping layers merge recursively; scalar values are replaced
+ * (last layer wins) and a non-empty `provider.urls` replaces the base list
+ * (an overlay without `provider` inherits the base endpoints).
  */
 export function merge_config(base: Config, over: Config): Config {
   const pools: Config["contracts"]["pools"] = { ...base.contracts.pools };
@@ -68,7 +69,11 @@ export function merge_config(base: Config, over: Config): Config {
     if (value !== undefined) events[key] = value;
   }
   return {
-    provider: { urls: over.provider.urls },
+    provider: {
+      urls: over.provider.urls.length > 0
+        ? over.provider.urls
+        : base.provider.urls,
+    },
     contract_run: over.contract_run ?? base.contract_run,
     accounts: {
       private_key: over.accounts?.private_key ?? base.accounts?.private_key,
