@@ -1,28 +1,12 @@
 import { assertEquals } from "@std/assert";
-import { AbiCoder, ethers, id } from "ethers";
+import { AbiCoder, id } from "ethers";
 import { MAX_UINT40 } from "../../constant/index.ts";
 import { supplyData } from "./supply-data.ts";
 
 /**
  * @group supplyData: encoding
  */
-Deno.test("supplyData: v11b encoding matches legacy AbiCoder", () => {
-  const account = "0x0000000000000000000000000000000000000001";
-  const token = "0x0000000000000000000000000000000000000002";
-  const amount = 2000000000000000000n;
-
-  const result = supplyData("v11b", account, token, amount);
-
-  const selector = id("supply(address,address,uint256,uint256)").slice(0, 10);
-  const args = AbiCoder.defaultAbiCoder().encode(
-    ["address", "address", "uint256", "uint256", "uint256"],
-    [account, token, amount, ethers.MaxUint256, 0n],
-  );
-  assertEquals(selector, "0xf62256c7");
-  assertEquals(result, selector + args.slice(2));
-});
-
-Deno.test("supplyData: v11c and v12a use uint40 preimage", () => {
+Deno.test("supplyData: v11b, v11c and v12a use uint40 preimage", () => {
   const account = "0x0000000000000000000000000000000000000001";
   const token = "0x0000000000000000000000000000000000000002";
   const amount = 2000000000000000000n;
@@ -36,6 +20,7 @@ Deno.test("supplyData: v11c and v12a use uint40 preimage", () => {
 
   assertEquals(selector, "0x635109cb");
   assertEquals(MAX_UINT40, (1n << 40n) - 1n);
+  assertEquals(supplyData("v11b", account, token, amount), expected);
   assertEquals(supplyData("v11c", account, token, amount), expected);
   assertEquals(supplyData("v12a", account, token, amount), expected);
 });
